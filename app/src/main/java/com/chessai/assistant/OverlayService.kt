@@ -4,7 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -19,6 +22,12 @@ import android.widget.TextView
 class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private var overlayView: View? = null
+    private var analysisText: TextView? = null
+    private var registered = false
+
+    private val analysisReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { refreshAnalysis() }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -26,30 +35,37 @@ class OverlayService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         showOverlay()
+        val filter = IntentFilter(ScreenCaptureService.ACTION_ANALYSIS_UPDATED)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(analysisReceiver, filter, RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(analysisReceiver, filter)
+        registered = true
+        refreshAnalysis()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (overlayView == null) showOverlay()
+        refreshAnalysis()
         return START_STICKY
     }
 
     private fun showOverlay() {
         if (overlayView != null) return
-
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(8), dp(8))
             setBackgroundColor(Color.rgb(29, 35, 48))
         }
-
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val label = TextView(this).apply {
             text = "♟  CHESS AI"
             textSize = 14f
             setTextColor(Color.WHITE)
             setPadding(dp(4), dp(4), dp(12), dp(4))
         }
-
         val close = TextView(this).apply {
             text = "✕"
             textSize = 18f
@@ -58,41 +74,35 @@ class OverlayService : Service() {
             setPadding(dp(12), dp(4), dp(8), dp(4))
             setOnClickListener { stopSelf() }
         }
-
-        panel.addView(label)
-        panel.addView(close)
+        header.addView(label)
+        header.addView(close)
+        analysisText = TextView(this).apply {
+            text = "Tahta bekleniyor…"
+            textSize = 11f
+            setTextColor(Color.rgb(220, 225, 235))
+            setPadding(dp(4), dp(4), dp(4), dp(2))
+            maxWidth = dp(290)
+        }
+        panel.addView(header)
+        panel.addView(analysisText)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = dp(16)
-            y = dp(120)
-        }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(16); y = dp(120) }
 
         label.setOnTouchListener(object : View.OnTouchListener {
             private var startX = 0
             private var startY = 0
             private var touchX = 0f
             private var touchY = 0f
-
             override fun onTouch(view: View, event: MotionEvent): Boolean {
                 when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        startX = params.x
-                        startY = params.y
-                        touchX = event.rawX
-                        touchY = event.rawY
-                        return true
-                    }
+                    MotionEvent.ACTION_DOWN -> { startX=params.x; startY=params.y; touchX=event.rawX; touchY=event.rawY; return true }
                     MotionEvent.ACTION_MOVE -> {
                         params.x = startX + (event.rawX - touchX).toInt()
                         params.y = startY + (event.rawY - touchY).toInt()
@@ -103,48 +113,39 @@ class OverlayService : Service() {
                 return false
             }
         })
+        try { windowManager.addView(panel, params); overlayView = panel } catch (_: Exception) { stopSelf() }
+    }
 
-        try {
-            windowManager.addView(panel, params)
-            overlayView = panel
-        } catch (_: Exception) {
-            stopSelf()
-        }
+    private fun refreshAnalysis() {
+        val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+        val placement = prefs.getString("placement", null)
+        val recognized = prefs.getInt("recognized", 0)
+        val confidence = prefs.getFloat("confidence", 0f)
+        analysisText?.text = if (placement == null) "Tahta ve taşlar bekleniyor…"
+        else "Taş tanıma: $recognized/64 • %.0f%%\n%s".format(confidence * 100f, placement)
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Chess AI Assistant",
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "Chess AI Assistant", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     private fun buildNotification(): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            Notification.Builder(this, CHANNEL_ID)
-        else
-            Notification.Builder(this)
-
-        return builder
-            .setContentTitle("Chess AI Assistant etkin")
-            .setContentText("Yüzen kontrol penceresi açık.")
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setOngoing(true)
-            .build()
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        return builder.setContentTitle("Chess AI Assistant etkin")
+            .setContentText("Yüzen analiz penceresi açık.")
+            .setSmallIcon(android.R.drawable.ic_menu_compass).setOngoing(true).build()
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
-        overlayView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) { }
-        }
+        if (registered) { try { unregisterReceiver(analysisReceiver) } catch (_: Exception) { }; registered = false }
+        overlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
         overlayView = null
+        analysisText = null
         super.onDestroy()
     }
 
