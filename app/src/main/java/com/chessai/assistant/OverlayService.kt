@@ -141,15 +141,15 @@ class OverlayService : Service() {
         }
         analysisText?.text = when {
             placement == null && gridDetected ->
-                "\$gridLine\nTaş sınıflandırması başlıyor/doğrulanıyor…\n\$engineStatus\n\$moveLine"
+                "$gridLine\nTaş sınıflandırması başlıyor/doğrulanıyor…\n$engineStatus\n$moveLine"
             placement == null ->
-                "\$gridLine\n\$engineStatus\nTahta bulunamadı; taş taraması başlatılmadı.\n\$moveLine"
+                "$gridLine\n$engineStatus\nTahta bulunamadı; taş taraması başlatılmadı.\n$moveLine"
             valid && stable ->
-                "\$gridLine\nTAŞ KONUMU SABİT • \$recognized/64 • %.0f%%\n\$placement\n\$engineStatus\n\$moveLine".format(confidence * 100f)
+                "$gridLine\nTAŞ KONUMU SABİT • $recognized/64 • %.0f%%\n$placement\n$engineStatus\n$moveLine".format(confidence * 100f)
             valid ->
-                "\$gridLine\nTaş konumu adayı • ardışık kare bekleniyor • \$recognized/64\n\$engineStatus\n\$moveLine"
+                "$gridLine\nTaş konumu adayı • ardışık kare bekleniyor • $recognized/64\n$engineStatus\n$moveLine"
             else ->
-                "\$gridLine\nTaş tanıma • \$recognized/64 • %.0f%%\n\$validation\n\$engineStatus\n\$moveLine".format(confidence * 100f)
+                "$gridLine\nTaş tanıma • $recognized/64 • %.0f%%\n$validation\n$engineStatus\n$moveLine".format(confidence * 100f)
         }
     }
 
