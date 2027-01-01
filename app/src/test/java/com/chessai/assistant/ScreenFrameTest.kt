@@ -50,7 +50,8 @@ class ScreenFrameTest {
 
     @Test
     fun rejectsTruncatedLastImageRowInsteadOfFillingItWithBlack() {
-        val buffer = ByteBuffer.allocate(18)
+        // The second row's last RGB pixel needs bytes 13..15, so 16 bytes is truncated.
+        val buffer = ByteBuffer.allocate(16)
         assertThrows(IllegalArgumentException::class.java) {
             ScreenFrame.fromPlaneBuffer(2, 2, buffer, rowStride = 10, pixelStride = 4)
         }
