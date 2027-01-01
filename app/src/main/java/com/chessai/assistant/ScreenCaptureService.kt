@@ -109,26 +109,36 @@ class ScreenCaptureService : Service() {
                         val result = recognizer.recognize(frame, candidate)
                         if (result != null) {
                             val validation = BoardPositionValidator.validate(result.placement)
+                            stablePlacementFrames = if (validation.valid && result.placement == lastPlacement) stablePlacementFrames + 1 else if (validation.valid) 1 else 0
+                            lastPlacement = if (validation.valid) result.placement else null
+                            val stable = validation.valid && stablePlacementFrames >= 2
                             getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
                                 .putString("placement", result.placement)
                                 .putString("validation", validation.reason)
                                 .putBoolean("valid", validation.valid)
+                                .putBoolean("stable", stable)
                                 .putInt("recognized", result.recognized)
                                 .putFloat("confidence", result.meanConfidence)
                                 .putLong("updated_at", now)
                                 .apply()
                             sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
-                            if (validation.valid) {
-                                "Tahta yerleşimi doğrulandı • ${result.recognized}/64 kare"
+                            if (stable) {
+                                "Tahta doğrulandı • sabit • ${result.recognized}/64 kare"
+                            } else if (validation.valid) {
+                                "Tahta adayı • ardışık doğrulama bekleniyor • ${result.recognized}/64"
                             } else {
                                 "Tahta adayı • ${result.recognized}/64 • ${validation.reason}"
                             }
                         } else {
+                            lastPlacement = null
+                            stablePlacementFrames = 0
                             getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
                             sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
                             "Tahta bulundu • taş analizi bekleniyor"
                         }
                     } else {
+                        lastPlacement = null
+                        stablePlacementFrames = 0
                         getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
                         sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
                         "Satranç tahtası aranıyor"
