@@ -44,4 +44,8 @@ class BoardPositionValidatorTest {
     @Test fun rejectsAdjacentKings() {
         assertFalse(BoardPositionValidator.validate("8/8/8/8/8/8/4k3/4K3").valid)
     }
+
+    @Test fun allowsExtraPiecesCreatedByPromotion() {
+        assertTrue(BoardPositionValidator.validate("QQQQkQQQ/QQ6/8/8/8/8/8/4K3").valid)
+    }
 }
