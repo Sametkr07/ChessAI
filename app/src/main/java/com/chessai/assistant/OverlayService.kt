@@ -60,7 +60,7 @@ class OverlayService : Service() {
         // Android still grants the special overlay permission and the View is attached.
         if (foregroundStarted && overlayView != null) {
             if (!Settings.canDrawOverlays(this)) {
-                throwOverlayPermissionError(startId)
+                failForMissingOverlayPermission(startId)
                 return START_NOT_STICKY
             }
             if (overlayView?.isAttachedToWindow == true) {
@@ -100,7 +100,7 @@ class OverlayService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun throwOverlayPermissionError(startId: Int) {
+    private fun failForMissingOverlayPermission(startId: Int) {
         failStartup(
             SecurityException("Yüzen pencere izni kapalı. Android ayarlarından izin ver."),
             startId
