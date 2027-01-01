@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
-import java.io.File
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.test.core.app.ActivityScenario
@@ -40,6 +39,7 @@ class ScreenCaptureServiceLifecycleTest {
     fun resetPreviousCaptureState() {
         context.stopService(Intent(context, ScreenCaptureService::class.java))
         SystemClock.sleep(300L)
+        runShell("appops set ${context.packageName} PROJECT_MEDIA default")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runShell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
         }
@@ -56,6 +56,7 @@ class ScreenCaptureServiceLifecycleTest {
     @After
     fun cleanUp() {
         context.stopService(Intent(context, ScreenCaptureService::class.java))
+        runShell("appops set ${context.packageName} PROJECT_MEDIA default")
         try {
             UiDevice.getInstance(instrumentation).setOrientationNatural()
         } catch (_: Exception) {
@@ -81,20 +82,11 @@ class ScreenCaptureServiceLifecycleTest {
                 assertTrue("Live capture button did not dispatch its click listener", captureButton.performClick())
             }
 
-            // Android 14+ may offer app-only or full-screen sharing. Select full screen
-            // when the system presents the option, then confirm the system-owned dialog.
-            val fullScreenOption = device.wait(
-                Until.findObject(By.textContains("Entire screen")),
-                5_000L
-            ) ?: device.wait(Until.findObject(By.textContains("Tüm ekran")), 2_000L)
-            fullScreenOption?.click()
-
-            val consent = awaitConsentButton(device, 15_000L)
-                ?: throw AssertionError(
-                    "Android MediaProjection consent confirmation was not found. " +
-                        "UI hierarchy: ${dumpWindowHierarchy(device)}"
-                )
-            consent.click()
+            // Grant PROJECT_MEDIA only inside the emulator test. AOSP's
+            // MediaProjection permission activity then returns a real projection token
+            // without making this integration test depend on SystemUI button text.
+            runShell("appops set ${context.packageName} PROJECT_MEDIA allow")
+            SystemClock.sleep(250L)
 
             val reachedRunning = awaitState(ScreenCaptureService.STATE_RUNNING, 20_000L)
             val captureState = preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null)
@@ -141,6 +133,42 @@ class ScreenCaptureServiceLifecycleTest {
             )
             scenario.onActivity { activity ->
                 assertFalse("Capture lifecycle must not finish MainActivity", activity.isFinishing)
+            }
+        }
+    }
+
+    @Test
+    fun systemConsentDialogCanBeCancelledWithoutStartingCapture() {
+        runShell("appops set ${context.packageName} PROJECT_MEDIA default")
+        val device = UiDevice.getInstance(instrumentation)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val captureButton = findButton(activity.window.decorView, "CANLI TARAMAYI BAŞLAT")
+                    ?: throw AssertionError("Live capture button was not found in MainActivity")
+                assertTrue("Live capture button did not dispatch its click listener", captureButton.performClick())
+            }
+
+            val systemUiShown = device.wait(
+                Until.hasObject(By.pkg("com.android.systemui")),
+                15_000L
+            )
+            assertTrue(
+                "Screen capture consent should be presented by SystemUI before permission is granted; " +
+                    "activePackage=${device.currentPackageName}",
+                systemUiShown
+            )
+            device.pressBack()
+
+            assertTrue(
+                "Cancelling the system consent dialog should return to MainActivity without starting capture",
+                awaitState(ScreenCaptureService.STATE_STOPPED, 10_000L)
+            )
+            val denial = preferences.getString(ScreenCaptureService.KEY_CAPTURE_ERROR, null)
+                ?: throw AssertionError("Consent cancellation result should be recorded")
+            assertTrue("Cancellation should preserve the activity result code", denial.contains("resultCode=0"))
+
+            scenario.onActivity { activity ->
+                assertFalse("Cancelling consent must not finish MainActivity", activity.isFinishing)
             }
         }
     }
@@ -198,43 +226,6 @@ class ScreenCaptureServiceLifecycleTest {
             scenario.onActivity { activity ->
                 assertFalse("Stopping an inactive service must not finish MainActivity", activity.isFinishing)
             }
-        }
-    }
-
-    private fun awaitConsentButton(device: UiDevice, timeoutMs: Long): androidx.test.uiautomator.UiObject2? {
-        val labels = listOf(
-            "Start",
-            "Start now",
-            "Start recording",
-            "Share",
-            "Next",
-            "Şimdi başlat",
-            "Başlat",
-            "Devam et"
-        )
-        val deadline = SystemClock.uptimeMillis() + timeoutMs
-        while (SystemClock.uptimeMillis() < deadline) {
-            for (label in labels) {
-                val byText = device.findObjects(By.textContains(label))
-                    .firstOrNull { it.isClickable }
-                if (byText != null) return byText
-                val byDescription = device.findObjects(By.descContains(label))
-                    .firstOrNull { it.isClickable }
-                if (byDescription != null) return byDescription
-            }
-            SystemClock.sleep(250L)
-        }
-        return null
-    }
-
-    private fun dumpWindowHierarchy(device: UiDevice): String {
-        val file = File(context.cacheDir, "media-projection-window.xml")
-        return try {
-            device.dumpWindowHierarchy(file)
-            file.takeIf { it.exists() }?.readText()?.takeLast(16_000)
-                ?: "Window hierarchy dump file was not created."
-        } catch (error: Exception) {
-            "Unable to dump window hierarchy: ${error.javaClass.simpleName}: ${error.message}"
         }
     }
 
