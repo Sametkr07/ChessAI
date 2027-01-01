@@ -78,7 +78,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Başlatınca bildirim ve ekran paylaşımı izinleri istenir. Bildirimde FPS ve tahta adayı durumu gösterilir. Taş tanıma ve FEN üretimi henüz eklenmedi."
+            text = "Başlatınca bildirim ve ekran paylaşımı izinleri istenir. Bildirimde FPS, tanınan kare sayısı ve FEN yerleşimi gösterilir. Model cihazda çevrimdışı çalışır."
             textSize = 13f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
             setPadding(8, 16, 8, 0)
         }
