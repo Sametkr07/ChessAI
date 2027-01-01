@@ -14,7 +14,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertFalse
@@ -160,7 +159,7 @@ class ScreenCaptureServiceLifecycleTest {
 
             assertTrue(
                 "Cancelling the system consent dialog should return to MainActivity without starting capture",
-                awaitState(ScreenCaptureService.STATE_STOPPED, 10_000L)
+                awaitStateWithError(ScreenCaptureService.STATE_STOPPED, 10_000L)
             )
             val denial = preferences.getString(ScreenCaptureService.KEY_CAPTURE_ERROR, null)
                 ?: throw AssertionError("Consent cancellation result should be recorded")
@@ -282,6 +281,18 @@ class ScreenCaptureServiceLifecycleTest {
             SystemClock.sleep(250L)
         }
         return preferences.getFloat(ScreenCaptureService.KEY_CAPTURE_FPS, 0f) > 0f
+    }
+
+    private fun awaitStateWithError(expected: String, timeoutMs: Long): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            val state = preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null)
+            val error = preferences.getString(ScreenCaptureService.KEY_CAPTURE_ERROR, null)
+            if (state == expected && !error.isNullOrBlank()) return true
+            SystemClock.sleep(100L)
+        }
+        return preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null) == expected &&
+            !preferences.getString(ScreenCaptureService.KEY_CAPTURE_ERROR, null).isNullOrBlank()
     }
 
     private fun awaitState(expected: String, timeoutMs: Long = 10_000L): Boolean {
