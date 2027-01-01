@@ -1,0 +1,138 @@
+package com.chessai.assistant
+
+import android.content.Intent
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class OverlayServiceLifecycleTest {
+    private val instrumentation
+        get() = InstrumentationRegistry.getInstrumentation()
+
+    private val context
+        get() = instrumentation.targetContext
+
+    private val preferences
+        get() = context.getSharedPreferences("chess_analysis", 0)
+
+    @After
+    fun cleanUp() {
+        context.stopService(Intent(context, OverlayService::class.java))
+        runShell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW default")
+    }
+
+    @Test
+    fun overlayCanOpenCloseAndReopenTenTimesWithoutFinishingActivity() {
+        runShell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+        assertTrue("Test device must grant the overlay app-op", Settings.canDrawOverlays(context))
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            repeat(10) { cycle ->
+                scenario.onActivity { activity ->
+                    assertFalse("Activity was already finishing before cycle $cycle", activity.isFinishing)
+                    val startIntent = Intent(activity, OverlayService::class.java)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        activity.startForegroundService(startIntent)
+                    } else {
+                        activity.startService(startIntent)
+                    }
+                }
+
+                assertTrue(
+                    "Overlay did not reach running state on cycle $cycle; error=${preferences.getString(OverlayService.KEY_OVERLAY_ERROR, null)}",
+                    awaitState(OverlayService.STATE_RUNNING)
+                )
+                assertTrue("WindowManager attachment missing on cycle $cycle",
+                    preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
+
+                val windowDump = runShell("dumpsys window windows")
+                assertTrue(
+                    "TYPE_APPLICATION_OVERLAY window not visible to WindowManager on cycle $cycle",
+                    windowDump.contains(context.packageName) && windowDump.contains("ty=2038")
+                )
+
+                // A second start request while running must not add a second window.
+                scenario.onActivity { activity ->
+                    val startIntent = Intent(activity, OverlayService::class.java)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        activity.startForegroundService(startIntent)
+                    } else {
+                        activity.startService(startIntent)
+                    }
+                }
+                assertTrue("Repeated start changed the service state on cycle $cycle",
+                    awaitState(OverlayService.STATE_RUNNING))
+
+                scenario.onActivity { activity ->
+                    activity.startService(
+                        Intent(activity, OverlayService::class.java).setAction(OverlayService.ACTION_STOP)
+                    )
+                }
+                assertTrue("Overlay did not stop on cycle $cycle", awaitState(OverlayService.STATE_STOPPED))
+                assertFalse("Overlay remained attached after stop on cycle $cycle",
+                    preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, true))
+
+                scenario.onActivity { activity ->
+                    assertFalse("Overlay start/stop finished MainActivity on cycle $cycle", activity.isFinishing)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun missingOverlayPermissionReportsFailureWithoutCrashingActivity() {
+        runShell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW ignore")
+        assertFalse("Overlay permission should be denied for this test", Settings.canDrawOverlays(context))
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val startIntent = Intent(activity, OverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    activity.startForegroundService(startIntent)
+                } else {
+                    activity.startService(startIntent)
+                }
+            }
+
+            assertTrue("Missing permission should produce a controlled failure",
+                awaitState(OverlayService.STATE_FAILED))
+            val reason = preferences.getString(OverlayService.KEY_OVERLAY_ERROR, null)
+            assertNotNull("Failure reason should be persisted", reason)
+            assertTrue("Failure should identify the missing overlay permission",
+                reason!!.contains("SecurityException") || reason.contains("izin", ignoreCase = true))
+            assertFalse("Failed startup must not leave a window attached",
+                preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
+
+            scenario.onActivity { activity ->
+                assertFalse("Permission denial must not finish MainActivity", activity.isFinishing)
+            }
+        }
+    }
+
+    private fun awaitState(expected: String, timeoutMs: Long = 10_000L): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (preferences.getString(OverlayService.KEY_OVERLAY_STATE, null) == expected) return true
+            SystemClock.sleep(100L)
+        }
+        return preferences.getString(OverlayService.KEY_OVERLAY_STATE, null) == expected
+    }
+
+    private fun runShell(command: String): String {
+        val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(descriptor)
+            .bufferedReader()
+            .use { it.readText() }
+    }
+}
