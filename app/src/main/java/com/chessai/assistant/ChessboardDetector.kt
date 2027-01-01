@@ -141,9 +141,13 @@ object ChessboardDetector {
                 val step = (end - start) / 8.0
                 if (step < 2.0) continue
                 var score = 0.0
-                for (i in 0..8) {
-                    val position = (start + i * step).roundToInt()
-                    if (position in profile.indices) score += profile[position]
+                for (i in 1..7) {
+                    // profile[p - 1] is the transition between source rows/columns
+                    // p-1 and p. The outer board edges may coincide with the image
+                    // boundary and therefore have no in-frame gradient sample.
+                    val boundary = (start + i * step).roundToInt()
+                    val gradientIndex = boundary - 1
+                    if (gradientIndex in profile.indices) score += profile[gradientIndex]
                 }
                 if (score > bestScore) {
                     bestScore = score
