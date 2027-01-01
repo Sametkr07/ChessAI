@@ -132,10 +132,10 @@ class OverlayService : Service() {
                 if (bestMove.length > 4) " = ${bestMove.last().uppercaseChar()}" else ""
         } else moveStatus
         analysisText?.text = when {
-            placement == null -> "$engineStatus\\nTahta ve taşlar bekleniyor…\\n$moveLine"
-            valid && stable -> "TAHTA SABİT • $recognized/64 • %.0f%%\\n$placement\\n$engineStatus\\n$moveLine".format(confidence * 100f)
-            valid -> "Tahta adayı • ardışık kare bekleniyor • $recognized/64\\n$engineStatus\\n$moveLine"
-            else -> "Tahta adayı • $recognized/64 • %.0f%%\\n$validation\\n$engineStatus\\n$moveLine".format(confidence * 100f)
+            placement == null -> "$engineStatus\nTahta ve taşlar bekleniyor…\n$moveLine"
+            valid && stable -> "TAHTA SABİT • $recognized/64 • %.0f%%\n$placement\n$engineStatus\n$moveLine".format(confidence * 100f)
+            valid -> "Tahta adayı • ardışık kare bekleniyor • $recognized/64\n$engineStatus\n$moveLine"
+            else -> "Tahta adayı • $recognized/64 • %.0f%%\n$validation\n$engineStatus\n$moveLine".format(confidence * 100f)
         }
     }
 
