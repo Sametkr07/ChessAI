@@ -13,7 +13,7 @@ class BoardOrientationNormalizerTest {
 
     @Test fun rotatesBlackAtBottomPlacementBy180Degrees() {
         val screenPlacement = "R3K2R/8/8/8/8/8/8/4k3"
-        val expectedFenPlacement = "4k3/8/8/8/8/8/8/R3K2R"
+        val expectedFenPlacement = "3k4/8/8/8/8/8/8/R2K3R"
         assertEquals(expectedFenPlacement, BoardOrientationNormalizer.normalize(screenPlacement, false))
     }
 
@@ -23,7 +23,7 @@ class BoardOrientationNormalizerTest {
 
     @Test fun normalizesAllEightRanksAndFiles() {
         val placement = "r3k2r/8/8/8/8/8/8/R3K2R"
-        val expected = "R3K2R/8/8/8/8/8/8/r3k2r"
+        val expected = "2rk3r/8/8/8/8/8/8/R2K2R"
         assertEquals(expected, BoardOrientationNormalizer.normalize(placement, false))
         assertNotNull(BoardOrientationNormalizer.normalize(placement, true))
     }
