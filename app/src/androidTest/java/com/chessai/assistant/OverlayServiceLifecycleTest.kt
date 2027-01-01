@@ -50,9 +50,6 @@ class OverlayServiceLifecycleTest {
                     "Overlay did not reach running state on cycle $cycle; error=${preferences.getString(OverlayService.KEY_OVERLAY_ERROR, null)}",
                     awaitState(OverlayService.STATE_RUNNING)
                 )
-                assertTrue("WindowManager attachment missing on cycle $cycle",
-                    preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
-
                 // The service sets KEY_OVERLAY_ATTACHED only after WindowManager.addView() returns.
                 assertTrue(
                     "WindowManager.addView() did not confirm attachment on cycle $cycle",
