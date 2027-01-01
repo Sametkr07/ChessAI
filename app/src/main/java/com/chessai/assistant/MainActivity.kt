@@ -333,9 +333,13 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != captureRequestCode) return
         if (resultCode != RESULT_OK || data == null) {
+            val reason = "MediaProjection onayı reddedildi veya sonuç eksik. " +
+                "resultCode=$resultCode; resultDataPresent=${data != null}"
+            Log.w("ChessAI.MainActivity", reason)
             getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
                 .putString(ScreenCaptureService.KEY_CAPTURE_STATE, ScreenCaptureService.STATE_STOPPED)
-                .remove(ScreenCaptureService.KEY_CAPTURE_ERROR)
+                .putString(ScreenCaptureService.KEY_CAPTURE_ERROR, reason)
+                .remove(ScreenCaptureService.KEY_CAPTURE_STACKTRACE)
                 .apply()
             status.text = "Ekran yakalama izni verilmedi; tarama başlatılmadı."
             return
