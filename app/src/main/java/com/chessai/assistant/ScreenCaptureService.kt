@@ -110,12 +110,18 @@ class ScreenCaptureService : Service() {
                         val recognizer = pieceRecognizer ?: PieceRecognizer(applicationContext).also { pieceRecognizer = it }
                         val result = recognizer.recognize(frame, candidate)
                         if (result != null) {
-                            val validation = BoardPositionValidator.validate(result.placement)
-                            stablePlacementFrames = if (validation.valid && result.placement == lastPlacement) stablePlacementFrames + 1 else if (validation.valid) 1 else 0
-                            lastPlacement = if (validation.valid) result.placement else null
+                            val whiteAtBottom = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+                                .getBoolean("white_at_bottom", true)
+                            val normalizedPlacement = BoardOrientationNormalizer.normalize(result.placement, whiteAtBottom)
+                            val validation = if (normalizedPlacement != null) {
+                                BoardPositionValidator.validate(normalizedPlacement)
+                            } else BoardPositionValidator.Validation(false, "Tahta yönü veya taş yerleşimi geçersiz")
+                            stablePlacementFrames = if (validation.valid && normalizedPlacement == lastPlacement) stablePlacementFrames + 1 else if (validation.valid) 1 else 0
+                            lastPlacement = if (validation.valid) normalizedPlacement else null
                             val stable = validation.valid && stablePlacementFrames >= 2
                             getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
-                                .putString("placement", result.placement)
+                                .putString("placement", normalizedPlacement)
+                                .putBoolean("white_at_bottom", whiteAtBottom)
                                 .putString("validation", validation.reason)
                                 .putBoolean("valid", validation.valid)
                                 .putBoolean("stable", stable)
