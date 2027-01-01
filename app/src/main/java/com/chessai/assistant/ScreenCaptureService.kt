@@ -110,7 +110,7 @@ class ScreenCaptureService : Service() {
                         val recognizer = pieceRecognizer ?: PieceRecognizer(applicationContext).also { pieceRecognizer = it }
                         val result = recognizer.recognize(frame, candidate)
                         if (result != null) {
-                            val whiteAtBottom = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+                            val whiteAtBottom = getSharedPreferences("chess_settings", MODE_PRIVATE)
                                 .getBoolean("white_at_bottom", true)
                             val normalizedPlacement = BoardOrientationNormalizer.normalize(result.placement, whiteAtBottom)
                             val validation = if (normalizedPlacement != null) {
@@ -121,7 +121,6 @@ class ScreenCaptureService : Service() {
                             val stable = validation.valid && stablePlacementFrames >= 2
                             getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
                                 .putString("placement", normalizedPlacement)
-                                .putBoolean("white_at_bottom", whiteAtBottom)
                                 .putString("validation", validation.reason)
                                 .putBoolean("valid", validation.valid)
                                 .putBoolean("stable", stable)
