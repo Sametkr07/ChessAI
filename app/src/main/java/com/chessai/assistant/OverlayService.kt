@@ -188,10 +188,10 @@ class OverlayService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(message: String = "Yüzen analiz penceresi açık."): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
-        return builder.setContentTitle("Chess AI Assistant etkin")
-            .setContentText("Yüzen analiz penceresi açık.")
+        return builder.setContentTitle("Chess AI Assistant")
+            .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_menu_compass).setOngoing(true).build()
     }
 
