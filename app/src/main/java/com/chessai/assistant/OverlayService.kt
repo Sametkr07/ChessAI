@@ -56,14 +56,24 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        // Repeated start requests are intentionally idempotent.
+        // Repeated start requests are intentionally idempotent, but only while
+        // Android still grants the special overlay permission and the View is attached.
         if (foregroundStarted && overlayView != null) {
-            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
-                .putBoolean(KEY_OVERLAY_ATTACHED, true)
-                .apply()
-            refreshAnalysis()
-            publishState(STATE_RUNNING)
-            return START_NOT_STICKY
+            if (!Settings.canDrawOverlays(this)) {
+                throwOverlayPermissionError(startId)
+                return START_NOT_STICKY
+            }
+            if (overlayView?.isAttachedToWindow == true) {
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_OVERLAY_ATTACHED, true)
+                    .apply()
+                refreshAnalysis()
+                publishState(STATE_RUNNING)
+                return START_NOT_STICKY
+            }
+
+            Log.w(TAG, "Overlay View is no longer attached; rebuilding the window")
+            cleanupWindow()
         }
 
         publishState(STATE_STARTING)
@@ -88,6 +98,13 @@ class OverlayService : Service() {
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun throwOverlayPermissionError(startId: Int) {
+        failStartup(
+            SecurityException("Yüzen pencere izni kapalı. Android ayarlarından izin ver."),
+            startId
+        )
     }
 
     private fun ensureForeground() {
