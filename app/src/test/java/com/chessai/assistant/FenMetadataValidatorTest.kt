@@ -34,6 +34,18 @@ class FenMetadataValidatorTest {
         assertFalse(FenMetadataValidator.validate("4k3/8/8/8/8/8/8/4K3 w - e3 0 1").valid)
     }
 
+    @Test fun acceptsWhiteEnPassantAfterBlackDoubleStep() {
+        assertTrue(FenMetadataValidator.validate("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2").valid)
+    }
+
+    @Test fun acceptsBlackEnPassantAfterWhiteDoubleStep() {
+        assertTrue(FenMetadataValidator.validate("4k3/8/8/8/3P4/8/8/4K3 b - d3 0 2").valid)
+    }
+
+    @Test fun rejectsEnPassantWithoutExpectedPawn() {
+        assertFalse(FenMetadataValidator.validate("4k3/8/8/8/8/8/8/4K3 w - d6 0 2").valid)
+    }
+
     @Test fun rejectsNegativeHalfmoveCounter() {
         assertFalse(FenMetadataValidator.validate("4k3/8/8/8/8/8/8/4K3 w - - -1 1").valid)
     }
