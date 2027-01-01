@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
+import java.io.File
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.test.core.app.ActivityScenario
@@ -72,10 +73,17 @@ class ScreenCaptureServiceLifecycleTest {
 
             // Android 14+ may offer app-only or full-screen sharing. Select full screen
             // when the system presents the option, then confirm the system-owned dialog.
-            device.wait(Until.findObject(By.textContains("Entire screen")), 3_000L)?.click()
-            val consent = device.wait(Until.findObject(By.textContains("Start now")), 15_000L)
-                ?: device.wait(Until.findObject(By.textContains("Start")), 5_000L)
-                ?: throw AssertionError("Android MediaProjection consent confirmation was not found")
+            val fullScreenOption = device.wait(
+                Until.findObject(By.textContains("Entire screen")),
+                5_000L
+            ) ?: device.wait(Until.findObject(By.textContains("Tüm ekran")), 2_000L)
+            fullScreenOption?.click()
+
+            val consent = awaitConsentButton(device, 15_000L)
+                ?: throw AssertionError(
+                    "Android MediaProjection consent confirmation was not found. " +
+                        "UI hierarchy: ${dumpWindowHierarchy(device)}"
+                )
             consent.click()
 
             val reachedRunning = awaitState(ScreenCaptureService.STATE_RUNNING, 20_000L)
@@ -180,6 +188,42 @@ class ScreenCaptureServiceLifecycleTest {
             scenario.onActivity { activity ->
                 assertFalse("Stopping an inactive service must not finish MainActivity", activity.isFinishing)
             }
+        }
+    }
+
+    private fun awaitConsentButton(device: UiDevice, timeoutMs: Long): androidx.test.uiautomator.UiObject2? {
+        val labels = listOf(
+            "Start",
+            "Start now",
+            "Start recording",
+            "Share",
+            "Next",
+            "Şimdi başlat",
+            "Başlat",
+            "Devam et"
+        )
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            for (label in labels) {
+                val byText = device.findObject(By.text(label))
+                    ?: device.findObject(By.textContains(label))
+                if (byText != null && byText.isClickable) return byText
+                val byDescription = device.findObject(By.descContains(label))
+                if (byDescription != null && byDescription.isClickable) return byDescription
+            }
+            SystemClock.sleep(250L)
+        }
+        return null
+    }
+
+    private fun dumpWindowHierarchy(device: UiDevice): String {
+        val file = File(context.cacheDir, "media-projection-window.xml")
+        return try {
+            device.dumpWindowHierarchy(file)
+            file.takeIf { it.exists() }?.readText()?.takeLast(16_000)
+                ?: "Window hierarchy dump file was not created."
+        } catch (error: Exception) {
+            "Unable to dump window hierarchy: ${error.javaClass.simpleName}: ${error.message}"
         }
     }
 
