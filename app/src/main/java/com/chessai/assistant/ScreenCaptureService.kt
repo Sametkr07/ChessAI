@@ -1,5 +1,7 @@
 package com.chessai.assistant
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,12 +14,20 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.util.Log
+import android.view.Display
 import android.view.WindowManager
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.util.concurrent.atomic.AtomicInteger
 
 class ScreenCaptureService : Service() {
@@ -28,7 +38,10 @@ class ScreenCaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private val framesSinceUpdate = AtomicInteger(0)
+    private val processedFramesSinceUpdate = AtomicInteger(0)
     private var captureStartedAt = 0L
+    private var previousCpuTimeMs = 0L
+    private var previousStatsAtMs = 0L
     @Volatile private var boardStatus = "Satranç tahtası aranıyor…"
     private var lastDetectionAt = 0L
     private var pieceRecognizer: PieceRecognizer? = null
@@ -41,15 +54,80 @@ class ScreenCaptureService : Service() {
     private var stablePlacementFrames = 0
     @Volatile private var engineStatus = "Stockfish hazırlanıyor…"
 
+    @Volatile private var stopping = false
+    private var foregroundStarted = false
+    private var sessionStarted = false
+    private var displayManager: DisplayManager? = null
+    private var displayListenerRegistered = false
+    private var captureWidth = 0
+    private var captureHeight = 0
+    private var captureDensityDpi = 0
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            Log.i(TAG, "MediaProjection session stopped by the system or user")
+            if (!stopping) stopSelf()
+        }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            requestCaptureResize(width, height, captureDensityDpi)
+        }
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY || stopping) return
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+            requestCaptureResize(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
+        }
+    }
+
     private val statsUpdater = object : Runnable {
         override fun run() {
-            val now = System.currentTimeMillis()
+            if (stopping) return
+
+            val now = SystemClock.elapsedRealtime()
             val elapsed = (now - captureStartedAt).coerceAtLeast(1L)
-            val frameCount = framesSinceUpdate.getAndSet(0)
-            val fps = frameCount * 1000f / elapsed
-            updateNotification("Canlı • %.1f FPS • %s".format(fps, boardStatus))
-            captureStartedAt = System.currentTimeMillis()
-            handler.postDelayed(this, 5000L)
+            val captureCount = framesSinceUpdate.getAndSet(0)
+            val processedCount = processedFramesSinceUpdate.getAndSet(0)
+            val captureFps = captureCount * 1000f / elapsed
+            val processingFps = processedCount * 1000f / elapsed
+
+            val cpuTime = Process.getElapsedCpuTime()
+            val cpuElapsed = (cpuTime - previousCpuTimeMs).coerceAtLeast(0L)
+            val wallElapsed = (now - previousStatsAtMs).coerceAtLeast(1L)
+            val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+            val cpuPercent = (cpuElapsed * 100f / (wallElapsed * cores)).coerceIn(0f, 100f)
+            val memoryMb = Debug.getPss() / 1024f
+            val thermalStatus = readThermalStatus()
+
+            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+                .putFloat(KEY_CAPTURE_FPS, captureFps)
+                .putFloat(KEY_PROCESSING_FPS, processingFps)
+                .putFloat(KEY_PROCESS_CPU_PERCENT, cpuPercent)
+                .putFloat(KEY_PROCESS_MEMORY_MB, memoryMb)
+                .putString(KEY_THERMAL_STATUS, thermalStatus)
+                .apply()
+
+            try {
+                updateNotification(
+                    "Yakalama %.1f FPS • analiz %.1f • CPU %.0f%% • RAM %.0f MB • Isı %s".format(
+                        captureFps, processingFps, cpuPercent, memoryMb, thermalStatus
+                    )
+                )
+            } catch (error: Exception) {
+                Log.w(TAG, "Unable to refresh capture notification", error)
+            }
+
+            captureStartedAt = now
+            previousStatsAtMs = now
+            previousCpuTimeMs = cpuTime
+            handler.postDelayed(this, STATS_INTERVAL_MS)
         }
     }
 
@@ -60,100 +138,279 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopSelf()
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
+        if (stopping) return START_NOT_STICKY
+
+        // A MediaProjection consent result and MediaProjection instance are single-use
+        // for virtual-display creation on Android 14+. Never consume a repeated Intent.
+        if (projection != null || virtualDisplay != null || sessionStarted) {
+            Log.i(TAG, "Ignoring duplicate screen-capture start request")
+            publishCaptureState(if (virtualDisplay != null) STATE_RUNNING else STATE_STARTING)
+            return START_NOT_STICKY
+        }
+
         if (intent == null) {
-            stopSelf()
+            failCaptureStart(IllegalArgumentException("Ekran yakalama başlatma isteği eksik."), startId)
             return START_NOT_STICKY
         }
-        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_RESULT_DATA)
         }
-        if (resultData == null) {
-            stopSelf()
+        if (resultCode != Activity.RESULT_OK || resultData == null) {
+            failCaptureStart(SecurityException("Ekran yakalama izni alınmadı veya süresi doldu."), startId)
             return START_NOT_STICKY
         }
+
+        publishCaptureState(STATE_STARTING)
         try {
-            val initial = buildNotification("Ekran akışı başlatılıyor…")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-            } else startForeground(NOTIFICATION_ID, initial)
+            promoteToForeground()
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projection = manager.getMediaProjection(resultCode, resultData)
-            projection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() { stopSelf() }
-            }, handler)
+            val newProjection = manager.getMediaProjection(resultCode, resultData)
+                ?: throw SecurityException("Android MediaProjection oturumu oluşturulamadı.")
+            projection = newProjection
+            newProjection.registerCallback(projectionCallback, handler)
             startCapture()
-        } catch (_: Exception) {
-            stopSelf()
+            sessionStarted = true
+            publishCaptureState(STATE_RUNNING)
+            Log.i(TAG, "MediaProjection capture session started")
+        } catch (error: Exception) {
+            failCaptureStart(error, startId)
         }
         return START_NOT_STICKY
     }
 
+    private fun promoteToForeground() {
+        if (foregroundStarted) return
+        val initial = buildNotification("Ekran akışı başlatılıyor…")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                initial,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, initial)
+        }
+        foregroundStarted = true
+    }
+
     private fun startCapture() {
+        val metrics = readDisplayMetrics()
+        captureWidth = metrics.widthPixels.coerceAtLeast(1)
+        captureHeight = metrics.heightPixels.coerceAtLeast(1)
+        captureDensityDpi = metrics.densityDpi.coerceAtLeast(1)
+
+        val worker = HandlerThread("ChessFrameProcessor")
+        worker.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, error ->
+            Log.e(TAG, "Uncaught frame-processing thread failure", error)
+            failCapture(error)
+        }
+        worker.start()
+        captureThread = worker
+        val workerHandler = Handler(worker.looper)
+        captureHandler = workerHandler
+
+        val reader = ImageReader.newInstance(
+            captureWidth,
+            captureHeight,
+            android.graphics.PixelFormat.RGBA_8888,
+            MAX_IMAGE_COUNT
+        )
+        imageReader = reader
+        reader.setOnImageAvailableListener({ source -> handleImageAvailable(source) }, workerHandler)
+
+        val manager = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        displayManager = manager
+        manager.registerDisplayListener(displayListener, workerHandler)
+        displayListenerRegistered = true
+
+        virtualDisplay = projection?.createVirtualDisplay(
+            "ChessAI-LiveScreen",
+            captureWidth,
+            captureHeight,
+            captureDensityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader.surface,
+            null,
+            workerHandler
+        ) ?: throw IllegalStateException("Android sanal ekranı oluşturamadı.")
+
+        captureStartedAt = SystemClock.elapsedRealtime()
+        previousStatsAtMs = captureStartedAt
+        previousCpuTimeMs = Process.getElapsedCpuTime()
+        handler.postDelayed(statsUpdater, STATS_INTERVAL_MS)
+        updateNotification("Ekran akışı etkin • satranç tahtası aranıyor")
+
+        Thread({
+            val engine = StockfishEngine(applicationContext)
+            try {
+                val status = engine.startAndCheck()
+                val testMove = if (status == "Stockfish 19 hazır") {
+                    engine.analyze(
+                        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                        8
+                    )
+                } else null
+
+                if (stopping) {
+                    engine.close()
+                    return@Thread
+                }
+
+                engineStatus = if (testMove != null) {
+                    "Stockfish 19 hazır • test: $testMove"
+                } else {
+                    status
+                }
+                getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                    .putString("engine_status", engineStatus)
+                    .putBoolean("engine_ready", testMove != null)
+                    .apply()
+                sendAnalysisUpdated()
+
+                if (testMove == null) {
+                    engine.close()
+                } else if (stopping) {
+                    engine.close()
+                } else {
+                    stockfishEngine = engine
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Stockfish startup failed while screen capture was starting", error)
+                engine.close()
+                engineStatus = "Stockfish başlatılamadı: ${error.javaClass.simpleName}"
+                getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                    .putString("engine_status", engineStatus)
+                    .putBoolean("engine_ready", false)
+                    .apply()
+                sendAnalysisUpdated()
+            }
+        }, "StockfishStartup").start()
+    }
+
+    private fun readDisplayMetrics(): DisplayMetrics {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val width = metrics.widthPixels.coerceAtLeast(1)
-        val height = metrics.heightPixels.coerceAtLeast(1)
-        captureThread = HandlerThread("ChessFrameProcessor").also { it.start() }
-        captureHandler = Handler(captureThread!!.looper)
-        imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 3)
-        imageReader?.setOnImageAvailableListener({ reader ->
-            val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-            try {
-                framesSinceUpdate.incrementAndGet()
-                val now = System.currentTimeMillis()
-                if (now - lastDetectionAt >= DETECTION_INTERVAL_MS) {
-                    lastDetectionAt = now
-                    val screenFrame = ScreenFrame.fromImage(image)
-                    val grid = ChessboardDetector.detect(screenFrame)
-                    boardStatus = if (grid != null) {
-                        processDetectedBoard(screenFrame, grid, now)
-                    } else {
-                        resetBoardState(now)
-                        "Satranç tahtası bulunamadı"
-                    }
-                }
-            } catch (error: Exception) {
-                boardStatus = "Görüntü işleme hatası: ${error.javaClass.simpleName}"
-                clearDisplayedMove("Görüntü işleme güvenilir değil; eski hamle gösterilmiyor.")
-            } finally {
-                image.close()
-            }
-        }, captureHandler)
+        return metrics
+    }
 
-        virtualDisplay = projection?.createVirtualDisplay(
-            "ChessAI-LiveScreen", width, height, metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface, null, captureHandler
-        )
-        if (virtualDisplay == null) {
-            stopSelf()
+    private fun handleImageAvailable(reader: ImageReader) {
+        if (stopping) return
+        val image = try {
+            reader.acquireLatestImage()
+        } catch (error: Exception) {
+            Log.e(TAG, "ImageReader.acquireLatestImage failed", error)
+            boardStatus = "Ekran karesi alınamadı: ${error.javaClass.simpleName}"
             return
+        } ?: return
+
+        try {
+            framesSinceUpdate.incrementAndGet()
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastDetectionAt >= DETECTION_INTERVAL_MS) {
+                lastDetectionAt = now
+                processedFramesSinceUpdate.incrementAndGet()
+                val screenFrame = ScreenFrame.fromImage(image)
+                val grid = ChessboardDetector.detect(screenFrame)
+                boardStatus = if (grid != null) {
+                    processDetectedBoard(screenFrame, grid, System.currentTimeMillis())
+                } else {
+                    resetBoardState(System.currentTimeMillis())
+                    "Satranç tahtası bulunamadı"
+                }
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "Screen frame processing failed", error)
+            boardStatus = "Görüntü işleme hatası: ${error.javaClass.simpleName}"
+            clearDisplayedMove("Görüntü işleme güvenilir değil; eski hamle gösterilmiyor.")
+        } finally {
+            try {
+                image.close()
+            } catch (error: Exception) {
+                Log.w(TAG, "Unable to close acquired Image", error)
+            }
         }
-        captureStartedAt = System.currentTimeMillis()
-        Thread({
-            val engine = StockfishEngine(applicationContext)
-            val status = engine.startAndCheck()
-            val testMove = if (status == "Stockfish 19 hazır") {
-                engine.analyze("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 8)
-            } else null
-            engineStatus = if (testMove != null) "Stockfish 19 hazır • test: $testMove" else status
-            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
-                .putString("engine_status", engineStatus)
-                .putBoolean("engine_ready", testMove != null)
-                .apply()
-            sendAnalysisUpdated()
-            if (testMove == null) engine.close() else stockfishEngine = engine
-        }, "StockfishStartup").start()
-        handler.postDelayed(statsUpdater, 5000L)
-        updateNotification("Canlı ekran akışı etkin • satranç tahtası aranıyor")
+    }
+
+    private fun requestCaptureResize(width: Int, height: Int, densityDpi: Int) {
+        if (width <= 0 || height <= 0 || densityDpi <= 0 || stopping) return
+        val workerHandler = captureHandler ?: return
+        workerHandler.post {
+            if (stopping) return@post
+            val display = virtualDisplay ?: return@post
+            if (width == captureWidth && height == captureHeight && densityDpi == captureDensityDpi) {
+                return@post
+            }
+
+            val resizedReader = try {
+                ImageReader.newInstance(
+                    width,
+                    height,
+                    android.graphics.PixelFormat.RGBA_8888,
+                    MAX_IMAGE_COUNT
+                )
+            } catch (error: Exception) {
+                failCapture(error)
+                return@post
+            }
+            resizedReader.setOnImageAvailableListener(
+                { source -> handleImageAvailable(source) },
+                workerHandler
+            )
+
+            val previousReader = imageReader
+            try {
+                display.resize(width, height, densityDpi)
+                display.setSurface(resizedReader.surface)
+                imageReader = resizedReader
+                captureWidth = width
+                captureHeight = height
+                captureDensityDpi = densityDpi
+
+                previousReader?.setOnImageAvailableListener(null, null)
+                previousReader?.close()
+                resetBoardState(System.currentTimeMillis())
+                boardStatus = "Ekran boyutu değişti • tahta yeniden aranıyor"
+                Log.i(TAG, "Capture surface resized to ${width}x${height} @ ${densityDpi}dpi")
+            } catch (error: Exception) {
+                resizedReader.setOnImageAvailableListener(null, null)
+                try {
+                    resizedReader.close()
+                } catch (closeError: Exception) {
+                    Log.w(TAG, "Unable to close failed resized ImageReader", closeError)
+                }
+                Log.e(TAG, "Unable to resize MediaProjection surface", error)
+                failCapture(error)
+            }
+        }
+    }
+
+    private fun readThermalStatus(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "n/a"
+        return try {
+            val powerManager = getSystemService(PowerManager::class.java)
+            when (powerManager.currentThermalStatus) {
+                PowerManager.THERMAL_STATUS_NONE -> "normal"
+                PowerManager.THERMAL_STATUS_LIGHT -> "light"
+                PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
+                PowerManager.THERMAL_STATUS_SEVERE -> "severe"
+                PowerManager.THERMAL_STATUS_CRITICAL -> "critical"
+                PowerManager.THERMAL_STATUS_EMERGENCY -> "emergency"
+                PowerManager.THERMAL_STATUS_SHUTDOWN -> "shutdown"
+                else -> "unknown"
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to read device thermal status", error)
+            "unknown"
+        }
     }
 
     /**
@@ -290,6 +547,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun requestPositionAnalysis(placement: String) {
+        if (stopping) return
         val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
         val metadata = getSharedPreferences("chess_settings", MODE_PRIVATE)
             .getString("fen_metadata", "").orEmpty()
@@ -329,12 +587,17 @@ class ScreenCaptureService : Service() {
                     prefs.edit().remove("best_move")
                         .putString("move_status", "Bu konum için hamle üretilemedi; FEN bilgilerini kontrol et.").apply()
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.e(TAG, "Stockfish position analysis failed", error)
                 lastAnalyzedFen = null
-                prefs.edit().remove("best_move").putString("move_status", "Analiz sırasında hata oluştu.").apply()
+                if (!stopping) {
+                    prefs.edit().remove("best_move")
+                        .putString("move_status", "Analiz sırasında hata oluştu: ${error.javaClass.simpleName}")
+                        .apply()
+                }
             } finally {
                 analysisInProgress = false
-                sendAnalysisUpdated()
+                if (!stopping) sendAnalysisUpdated()
             }
         }, "StockfishPositionAnalysis").start()
     }
@@ -359,32 +622,219 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        stopping = true
         handler.removeCallbacks(statsUpdater)
-        virtualDisplay?.release()
+
+        if (displayListenerRegistered) {
+            try {
+                displayManager?.unregisterDisplayListener(displayListener)
+            } catch (error: Exception) {
+                Log.w(TAG, "Unable to unregister display listener", error)
+            } finally {
+                displayListenerRegistered = false
+            }
+        }
+        displayManager = null
+
+        try {
+            virtualDisplay?.release()
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to release VirtualDisplay", error)
+        }
         virtualDisplay = null
-        imageReader?.setOnImageAvailableListener(null, null)
-        imageReader?.close()
+
+        val readerToClose = imageReader
         imageReader = null
-        captureThread?.quitSafely()
+        try {
+            readerToClose?.setOnImageAvailableListener(null, null)
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to detach ImageReader listener", error)
+        }
+
+        val oldProjection = projection
+        projection = null
+        if (oldProjection != null) {
+            try {
+                oldProjection.unregisterCallback(projectionCallback)
+            } catch (error: Exception) {
+                Log.w(TAG, "Unable to unregister MediaProjection callback", error)
+            }
+            try {
+                oldProjection.stop()
+            } catch (error: Exception) {
+                Log.w(TAG, "Unable to stop MediaProjection", error)
+            }
+        }
+
+        val worker = captureThread
+        val workerHandler = captureHandler
         captureThread = null
         captureHandler = null
-        projection?.stop()
-        projection = null
-        try { pieceRecognizer?.close() } catch (_: Exception) { }
-        try { stockfishEngine?.close() } catch (_: Exception) { }
+        if (worker != null && workerHandler != null) {
+            val cleanupPosted = workerHandler.post {
+                try {
+                    readerToClose?.close()
+                } catch (error: Exception) {
+                    Log.w(TAG, "Unable to close ImageReader", error)
+                }
+                try {
+                    pieceRecognizer?.close()
+                } catch (error: Exception) {
+                    Log.e(TAG, "Unable to close ONNX recognizer", error)
+                } finally {
+                    pieceRecognizer = null
+                }
+                worker.quitSafely()
+            }
+            if (!cleanupPosted) {
+                worker.quitSafely()
+                Thread({
+                    try {
+                        worker.join(CLEANUP_JOIN_TIMEOUT_MS)
+                    } catch (error: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                    try {
+                        readerToClose?.close()
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Fallback ImageReader cleanup failed", error)
+                    }
+                    try {
+                        pieceRecognizer?.close()
+                    } catch (error: Exception) {
+                        Log.e(TAG, "Fallback ONNX cleanup failed", error)
+                    } finally {
+                        pieceRecognizer = null
+                    }
+                }, "ChessCaptureCleanup").start()
+            }
+        } else {
+            try {
+                readerToClose?.close()
+            } catch (error: Exception) {
+                Log.w(TAG, "Unable to close ImageReader without worker", error)
+            }
+            try {
+                pieceRecognizer?.close()
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to close ONNX recognizer without worker", error)
+            } finally {
+                pieceRecognizer = null
+            }
+        }
+
+        val engine = stockfishEngine
         stockfishEngine = null
-        pieceRecognizer = null
+        if (engine != null) {
+            Thread({
+                try {
+                    engine.close()
+                } catch (error: Exception) {
+                    Log.e(TAG, "Unable to close Stockfish engine", error)
+                }
+            }, "ChessEngineCleanup").start()
+        }
+
+        val state = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+            .getString(KEY_CAPTURE_STATE, null)
+        if (state != STATE_FAILED) publishCaptureState(STATE_STOPPED)
+        if (foregroundStarted) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            foregroundStarted = false
+        }
+        Log.i(TAG, "ScreenCaptureService destroyed; capture resources released")
         super.onDestroy()
+    }
+
+    private fun failCaptureStart(error: Exception, startId: Int) {
+        Log.e(
+            TAG,
+            "Screen capture startup failed (sdk=${Build.VERSION.SDK_INT}, targetSdk=${applicationInfo.targetSdkVersion}, manufacturer=${Build.MANUFACTURER}, device=${Build.DEVICE})",
+            error
+        )
+        publishCaptureFailure(error)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        foregroundStarted = false
+        stopSelfResult(startId)
+    }
+
+    private fun failCapture(error: Throwable) {
+        if (stopping) return
+        Log.e(TAG, "Screen capture session failed", error)
+        val exception = if (error is Exception) error else IllegalStateException(error)
+        publishCaptureFailure(exception)
+        stopSelf()
+    }
+
+    private fun publishCaptureFailure(error: Exception) {
+        val stack = StringWriter().also { writer ->
+            error.printStackTrace(PrintWriter(writer))
+        }.toString()
+        val reason = "${error.javaClass.simpleName}: ${error.message ?: "Ayrıntı yok"}"
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putString(KEY_CAPTURE_STATE, STATE_FAILED)
+            .putString(KEY_CAPTURE_ERROR, reason)
+            .putString(KEY_CAPTURE_STACKTRACE, stack.take(MAX_STACKTRACE_LENGTH))
+            .putString(
+                KEY_CAPTURE_DIAGNOSTICS,
+                "sdk=${Build.VERSION.SDK_INT}; targetSdk=${applicationInfo.targetSdkVersion}; manufacturer=${Build.MANUFACTURER}; device=${Build.DEVICE}"
+            )
+            .apply()
+        sendCaptureStateBroadcast(STATE_FAILED, reason)
+    }
+
+    private fun publishCaptureState(state: String) {
+        val editor = getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putString(KEY_CAPTURE_STATE, state)
+        if (state == STATE_STARTING || state == STATE_RUNNING) {
+            editor.remove(KEY_CAPTURE_ERROR).remove(KEY_CAPTURE_STACKTRACE)
+        }
+        editor.apply()
+        sendCaptureStateBroadcast(state, null)
+    }
+
+    private fun sendCaptureStateBroadcast(state: String, error: String?) {
+        val intent = Intent(ACTION_STATE_CHANGED)
+            .setPackage(packageName)
+            .putExtra(EXTRA_STATE, state)
+        if (error != null) intent.putExtra(EXTRA_ERROR, error)
+        sendBroadcast(intent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val TAG = "ChessAI.ScreenCaptureService"
+        private const val PREFERENCES = "chess_analysis"
+        private const val MAX_IMAGE_COUNT = 3
+        private const val MAX_STACKTRACE_LENGTH = 16_000
+        private const val CLEANUP_JOIN_TIMEOUT_MS = 3_000L
+        private const val STATS_INTERVAL_MS = 5_000L
+
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         const val ACTION_STOP = "com.chessai.assistant.STOP_CAPTURE"
         const val ACTION_ANALYSIS_UPDATED = "com.chessai.assistant.ANALYSIS_UPDATED"
-        private const val DETECTION_INTERVAL_MS = 1500L
+        const val ACTION_STATE_CHANGED = "com.chessai.assistant.CAPTURE_STATE_CHANGED"
+        const val EXTRA_STATE = "capture_state"
+        const val EXTRA_ERROR = "capture_error"
+
+        const val KEY_CAPTURE_STATE = "capture_state"
+        const val KEY_CAPTURE_ERROR = "capture_error"
+        const val KEY_CAPTURE_STACKTRACE = "capture_error_stacktrace"
+        const val KEY_CAPTURE_DIAGNOSTICS = "capture_diagnostics"
+        const val KEY_CAPTURE_FPS = "capture_fps"
+        const val KEY_PROCESSING_FPS = "processing_fps"
+        const val KEY_PROCESS_CPU_PERCENT = "process_cpu_percent"
+        const val KEY_PROCESS_MEMORY_MB = "process_memory_mb"
+        const val KEY_THERMAL_STATUS = "thermal_status"
+
+        const val STATE_STARTING = "starting"
+        const val STATE_RUNNING = "running"
+        const val STATE_FAILED = "failed"
+        const val STATE_STOPPED = "stopped"
+
+        private const val DETECTION_INTERVAL_MS = 1_500L
         private const val CHANNEL_ID = "chess_capture"
         private const val NOTIFICATION_ID = 1002
     }
