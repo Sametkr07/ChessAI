@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import java.util.concurrent.atomic.AtomicInteger
 
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -26,7 +27,7 @@ class ScreenCaptureService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
-    private var framesSinceUpdate = 0
+    private val framesSinceUpdate = AtomicInteger(0)
     private var captureStartedAt = 0L
     @Volatile private var boardStatus = "Satranç tahtası aranıyor…"
     private var lastDetectionAt = 0L
@@ -40,10 +41,12 @@ class ScreenCaptureService : Service() {
 
     private val statsUpdater = object : Runnable {
         override fun run() {
-            val elapsed = (System.currentTimeMillis() - captureStartedAt).coerceAtLeast(1L)
-            val fps = framesSinceUpdate * 1000f / elapsed
+            val now = System.currentTimeMillis()
+            val elapsed = (now - captureStartedAt).coerceAtLeast(1L)
+            // Capture callbacks and this timer run on different threads.
+            val frameCount = framesSinceUpdate.getAndSet(0)
+            val fps = frameCount * 1000f / elapsed
             updateNotification("Canlı • %.1f FPS • %s".format(fps, boardStatus))
-            framesSinceUpdate = 0
             captureStartedAt = System.currentTimeMillis()
             handler.postDelayed(this, 5000L)
         }
@@ -103,7 +106,7 @@ class ScreenCaptureService : Service() {
         imageReader?.setOnImageAvailableListener({ reader ->
             val frame = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
-                framesSinceUpdate++
+                framesSinceUpdate.incrementAndGet()
                 val now = System.currentTimeMillis()
                 if (now - lastDetectionAt >= 3000L) {
                     lastDetectionAt = now
