@@ -38,6 +38,6 @@ class BoardPositionValidatorTest {
     }
 
     @Test fun rejectsTooManyPawns() {
-        assertFalse(BoardPositionValidator.validate("4k3/pppppppp/8/8/8/8/PPPPPPPP/4KPPP").valid)
+        assertFalse(BoardPositionValidator.validate("4k3/8/8/8/8/P7/PPPPPPPP/4K3").valid)
     }
 }
