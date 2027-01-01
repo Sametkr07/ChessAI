@@ -23,7 +23,7 @@ class BoardOrientationNormalizerTest {
 
     @Test fun normalizesAllEightRanksAndFiles() {
         val placement = "r3k2r/8/8/8/8/8/8/R3K2R"
-        val expected = "2rk3r/8/8/8/8/8/8/R2K2R"
+        val expected = "R2K3R/8/8/8/8/8/8/r2k3r"
         assertEquals(expected, BoardOrientationNormalizer.normalize(placement, false))
         assertNotNull(BoardOrientationNormalizer.normalize(placement, true))
     }
