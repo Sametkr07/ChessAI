@@ -71,7 +71,10 @@ class ScreenCaptureServiceLifecycleTest {
                 initialWidth > 0 && initialHeight > 0)
 
             device.setOrientationLeft()
-            SystemClock.sleep(2_000L)
+            assertTrue(
+                "VirtualDisplay and ImageReader dimensions should follow display rotation",
+                awaitCaptureDimensionsChange(initialWidth, initialHeight, 15_000L)
+            )
             assertTrue(
                 "Capture service must survive device rotation",
                 preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null) ==
@@ -151,6 +154,25 @@ class ScreenCaptureServiceLifecycleTest {
                 assertFalse("Stopping an inactive service must not finish MainActivity", activity.isFinishing)
             }
         }
+    }
+
+    private fun awaitCaptureDimensionsChange(
+        initialWidth: Int,
+        initialHeight: Int,
+        timeoutMs: Long
+    ): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            val width = preferences.getInt(ScreenCaptureService.KEY_CAPTURE_WIDTH, 0)
+            val height = preferences.getInt(ScreenCaptureService.KEY_CAPTURE_HEIGHT, 0)
+            if ((width != initialWidth || height != initialHeight) && width > 0 && height > 0) {
+                return true
+            }
+            SystemClock.sleep(250L)
+        }
+        val width = preferences.getInt(ScreenCaptureService.KEY_CAPTURE_WIDTH, 0)
+        val height = preferences.getInt(ScreenCaptureService.KEY_CAPTURE_HEIGHT, 0)
+        return (width != initialWidth || height != initialHeight) && width > 0 && height > 0
     }
 
     private fun awaitPositiveCaptureFps(timeoutMs: Long): Boolean {
