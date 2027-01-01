@@ -155,8 +155,15 @@ class MainActivity : Activity() {
             return
         }
         val intent = Intent(this, OverlayService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        status.text = "Yüzen pencere çalışıyor."
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            status.text = "Yüzen pencere başlatılıyor…"
+        } catch (error: Exception) {
+            val reason = error.javaClass.simpleName + ": " + (error.message ?: "Ayrıntı yok")
+            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                .putString("overlay_error", reason).apply()
+            status.text = "Yüzen pencere başlatılamadı: $reason"
+        }
     }
 
     private fun requestScreenCapture() {
