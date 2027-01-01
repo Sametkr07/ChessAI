@@ -124,6 +124,78 @@ class OverlayServiceLifecycleTest {
         }
     }
 
+    @Test
+    fun revokingOverlayPermissionAfterAttachmentAllowsSafeShutdown() {
+        runShell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+        assertTrue("Overlay permission should be granted before startup", Settings.canDrawOverlays(context))
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val startIntent = Intent(activity, OverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    activity.startForegroundService(startIntent)
+                } else {
+                    activity.startService(startIntent)
+                }
+            }
+
+            assertTrue("Overlay should start before permission revocation", awaitState(OverlayService.STATE_RUNNING))
+            assertTrue("Overlay should be attached before permission revocation",
+                preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
+
+            runShell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW ignore")
+            assertFalse("Overlay app-op should be denied after revocation", Settings.canDrawOverlays(context))
+            SystemClock.sleep(300L)
+
+            scenario.onActivity { activity ->
+                activity.startService(
+                    Intent(activity, OverlayService::class.java).setAction(OverlayService.ACTION_STOP)
+                )
+            }
+
+            assertTrue("Service should stop safely after permission revocation",
+                awaitState(OverlayService.STATE_STOPPED))
+            assertFalse("Revoked permission must not leave the overlay marked as attached",
+                preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, true))
+            scenario.onActivity { activity ->
+                assertFalse("Permission revocation must not finish MainActivity", activity.isFinishing)
+            }
+        }
+    }
+
+    @Test
+    fun overlayServiceKeepsRunningWhenMainActivityMovesToBackground() {
+        runShell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+        assertTrue("Overlay permission should be granted before startup", Settings.canDrawOverlays(context))
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val startIntent = Intent(activity, OverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    activity.startForegroundService(startIntent)
+                } else {
+                    activity.startService(startIntent)
+                }
+            }
+
+            assertTrue("Overlay should start before backgrounding the Activity",
+                awaitState(OverlayService.STATE_RUNNING))
+            scenario.onActivity { activity ->
+                assertTrue("MainActivity should be moved to the background", activity.moveTaskToBack(true))
+            }
+            SystemClock.sleep(750L)
+
+            assertTrue("Foreground overlay service should remain running while Activity is backgrounded",
+                preferences.getString(OverlayService.KEY_OVERLAY_STATE, null) == OverlayService.STATE_RUNNING)
+            assertTrue("Overlay should remain attached while Activity is backgrounded",
+                preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
+
+            context.stopService(Intent(context, OverlayService::class.java))
+            assertTrue("Overlay service should stop cleanly after background test",
+                awaitState(OverlayService.STATE_STOPPED))
+        }
+    }
+
     private fun awaitState(expected: String, timeoutMs: Long = 10_000L): Boolean {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < deadline) {
