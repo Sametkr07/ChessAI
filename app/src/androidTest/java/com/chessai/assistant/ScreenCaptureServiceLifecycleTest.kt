@@ -11,6 +11,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -27,6 +28,20 @@ class ScreenCaptureServiceLifecycleTest {
 
     private val preferences
         get() = context.getSharedPreferences("chess_analysis", 0)
+
+    @Before
+    fun resetPreviousCaptureState() {
+        context.stopService(Intent(context, ScreenCaptureService::class.java))
+        SystemClock.sleep(300L)
+        preferences.edit()
+            .putString(ScreenCaptureService.KEY_CAPTURE_STATE, ScreenCaptureService.STATE_STOPPED)
+            .remove(ScreenCaptureService.KEY_CAPTURE_ERROR)
+            .remove(ScreenCaptureService.KEY_CAPTURE_STACKTRACE)
+            .remove(ScreenCaptureService.KEY_CAPTURE_DIAGNOSTICS)
+            .putFloat(ScreenCaptureService.KEY_CAPTURE_FPS, 0f)
+            .putFloat(ScreenCaptureService.KEY_PROCESSING_FPS, 0f)
+            .apply()
+    }
 
     @After
     fun cleanUp() {
