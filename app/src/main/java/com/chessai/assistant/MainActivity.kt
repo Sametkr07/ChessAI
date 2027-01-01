@@ -49,7 +49,7 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 6)
         }
         val version = TextView(this).apply {
-            text = "Sürüm 0.6.0"; textSize = 14f
+            text = "Sürüm 0.7.0"; textSize = 14f
             setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
         }
         val heading = TextView(this).apply {
