@@ -106,8 +106,19 @@ class ScreenCaptureService : Service() {
                         val recognizer = pieceRecognizer ?: PieceRecognizer(applicationContext).also { pieceRecognizer = it }
                         val result = recognizer.recognize(frame, candidate)
                         if (result != null) {
+                            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                                .putString("placement", result.placement)
+                                .putInt("recognized", result.recognized)
+                                .putFloat("confidence", result.meanConfidence)
+                                .putLong("updated_at", now)
+                                .apply()
+                            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
                             "Tahta bulundu • ${result.recognized}/64 kare • FEN: ${result.placement}"
-                        } else "Tahta bulundu • taş analizi bekleniyor"
+                        } else {
+                            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
+                            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+                            "Tahta bulundu • taş analizi bekleniyor"
+                        }
                     } else {
                         getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
                         sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
