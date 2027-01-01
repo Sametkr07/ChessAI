@@ -29,7 +29,7 @@ object ChessSquarePreprocessor {
                 val bottom = grid.yLines[row + 1].roundToInt().coerceIn(top + 1, frame.height)
                 val resized = resizeGraySquare(frame.gray, frame.width, left, top, right - left, bottom - top)
                 val offset = tile * SIZE * SIZE
-                for (i in resized.indices) batch[offset + i] = (resized[i] and 0xff) / 255.0f
+                for (i in resized.indices) batch[offset + i] = (resized[i].toInt() and 0xff) / 255.0f
                 tile++
             }
         }
