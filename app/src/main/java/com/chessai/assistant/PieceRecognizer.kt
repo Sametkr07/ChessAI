@@ -36,8 +36,10 @@ class PieceRecognizer(context: Context) : AutoCloseable {
             for (file in 0 until 8) {
                 val x0 = board.left + file * cellW
                 val y0 = board.top + rankRow * cellH
-                val marginX = max(1, cellW / 24)
-                val marginY = max(1, cellH / 24)
+                // Classify the inner square area: board borders and adjacent
+                // squares otherwise contaminate the grayscale tile on mobile UI themes.
+                val marginX = max(2, cellW / 10)
+                val marginY = max(2, cellH / 10)
                 for (oy in 0 until 64) {
                     val sy = (y0 + marginY + (oy * (cellH - 2 * marginY) / 64)).coerceIn(0, image.height - 1)
                     for (ox in 0 until 64) {
