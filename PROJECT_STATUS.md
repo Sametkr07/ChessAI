@@ -1,7 +1,7 @@
 # Chess AI Assistant — Project Status
 
 ## Current stage
-Stage 1: Android base project and APK build pipeline.
+Stage 2: Floating overlay implementation.
 
 ## Locked product decisions
 - Platform: Android.
@@ -14,11 +14,16 @@ Stage 1: Android base project and APK build pipeline.
 ## Stage 1 acceptance checklist
 - [x] Project files extracted and opened in Acode.
 - [x] Project uploaded to GitHub repository.
-- [ ] GitHub Actions build completed successfully.
-- [ ] Debug APK downloaded and installed on Android.
-- [ ] App launches and displays the Stage 1 success screen.
+- [x] GitHub Actions build completed successfully (run #3).
+- [x] Debug APK generated and installed by user.
+- [x] App launches and displays the Stage 1 success screen (user screenshot verified).
 
-Do not start Stage 2 until every Stage 1 checklist item is verified.
+## Stage 2 acceptance checklist
+- [ ] Overlay permission flow implemented.
+- [ ] Foreground service and persistent notification implemented.
+- [ ] Floating control can be shown over another app.
+- [ ] Floating control can be moved and closed.
+- [ ] Overlay behavior tested on user's Android device.
 
 ## Build configuration
 - Android Gradle Plugin: 8.7.3
