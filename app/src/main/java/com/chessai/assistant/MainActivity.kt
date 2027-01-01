@@ -49,7 +49,7 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 6)
         }
         val version = TextView(this).apply {
-            text = "Sürüm 0.7.1"; textSize = 14f
+            text = "Sürüm 0.7.2"; textSize = 14f
             setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
         }
         val heading = TextView(this).apply {
@@ -58,7 +58,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, 24, 0, 12)
         }
         status = TextView(this).apply {
-            text = "Canlı karelerde 8×8 tahta aranır ve çevrimdışı yapay zekâ modeliyle 64 karedeki taşlar sınıflandırılır. FEN yerleşimi bildirimde gösterilir. Hamle önerisi henüz eklenmedi."
+            text = "Canlı karelerde 8×8 tahta aranır ve çevrimdışı yapay zekâ modeliyle 64 karedeki taşlar sınıflandırılır. Güven düşükse taşlar boş bırakılır; tanınan konum yüzen pencerede ve bildirimde gösterilir. Hamle önerisi henüz eklenmedi."
             textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(8, 8, 8, 18)
         }
