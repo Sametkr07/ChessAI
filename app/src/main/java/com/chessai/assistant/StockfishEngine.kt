@@ -60,8 +60,13 @@ class StockfishEngine(context: Context) : AutoCloseable {
                     break
                 }
             }
-            if (best == null) send("stop")
-            best?.takeIf { it.matches(Regex("[a-h][1-8][a-h][1-8][qrbn]?")) }
+            if (best == null) {
+                // A timed-out search may still emit a delayed bestmove. Retire this process
+                // instead of allowing that response to contaminate the next analysis.
+                close()
+                return null
+            }
+            best.takeIf { it.matches(Regex("[a-h][1-8][a-h][1-8][qrbn]?")) }
         } catch (_: Exception) {
             close()
             null
