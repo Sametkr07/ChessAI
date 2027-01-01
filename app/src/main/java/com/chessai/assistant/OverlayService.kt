@@ -122,6 +122,7 @@ class OverlayService : Service() {
         val recognized = prefs.getInt("recognized", 0)
         val confidence = prefs.getFloat("confidence", 0f)
         val valid = prefs.getBoolean("valid", false)
+        val stable = prefs.getBoolean("stable", false)
         val validation = prefs.getString("validation", "Kontrol ediliyor") ?: "Kontrol ediliyor"
         analysisText?.text = if (placement == null) "Tahta ve taşlar bekleniyor…"
         else if (valid) "Tahta doğrulandı • $recognized/64 • %.0f%%\n%s".format(confidence * 100f, placement)
