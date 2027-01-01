@@ -268,20 +268,20 @@ class ScreenCaptureService : Service() {
                     return@Thread
                 }
 
-                engineStatus = if (testMove != null) {
-                    "Stockfish 19 hazır • test: $testMove"
-                } else {
-                    status
+                engineStatus = when {
+                    testMove != null -> "Stockfish 19 hazır • test: $testMove"
+                    status == "Stockfish 19 hazır" -> "Stockfish öz testi başarısız; motor kullanıma açılmadı."
+                    else -> status
                 }
-                getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
-                    .putString("engine_status", engineStatus)
-                    .putBoolean("engine_ready", testMove != null)
-                    .apply()
-                sendAnalysisUpdated()
+                if (!stopping) {
+                    getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                        .putString("engine_status", engineStatus)
+                        .putBoolean("engine_ready", testMove != null)
+                        .apply()
+                    sendAnalysisUpdated()
+                }
 
-                if (testMove == null) {
-                    engine.close()
-                } else if (stopping) {
+                if (testMove == null || stopping) {
                     engine.close()
                 } else {
                     stockfishEngine = engine
@@ -289,12 +289,14 @@ class ScreenCaptureService : Service() {
             } catch (error: Exception) {
                 Log.e(TAG, "Stockfish startup failed while screen capture was starting", error)
                 engine.close()
-                engineStatus = "Stockfish başlatılamadı: ${error.javaClass.simpleName}"
-                getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
-                    .putString("engine_status", engineStatus)
-                    .putBoolean("engine_ready", false)
-                    .apply()
-                sendAnalysisUpdated()
+                if (!stopping) {
+                    engineStatus = "Stockfish başlatılamadı: ${error.javaClass.simpleName}"
+                    getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                        .putString("engine_status", engineStatus)
+                        .putBoolean("engine_ready", false)
+                        .apply()
+                    sendAnalysisUpdated()
+                }
             }
         }, "StockfishStartup").start()
     }
