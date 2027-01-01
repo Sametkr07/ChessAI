@@ -1,7 +1,9 @@
 package com.chessai.assistant
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -64,11 +66,19 @@ class ScreenCaptureServiceLifecycleTest {
     @Test
     fun grantedProjectionStreamsFramesAcrossRotationAndBackgrounding() {
         val device = UiDevice.getInstance(instrumentation)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            assertTrue(
+                "POST_NOTIFICATIONS must be granted before the capture test; " +
+                    "grantResult=${context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)}",
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            )
+        }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val captureButton = findButton(activity.window.decorView, "CANLI TARAMAYI BAŞLAT")
                     ?: throw AssertionError("Live capture button was not found in MainActivity")
-                captureButton.performClick()
+                assertTrue("Live capture button did not dispatch its click listener", captureButton.performClick())
             }
 
             // Android 14+ may offer app-only or full-screen sharing. Select full screen
