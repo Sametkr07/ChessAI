@@ -125,6 +125,12 @@ class OverlayService : Service() {
         val stable = prefs.getBoolean("stable", false)
         val validation = prefs.getString("validation", "Kontrol ediliyor") ?: "Kontrol ediliyor"
         val engineStatus = prefs.getString("engine_status", "Stockfish hazırlanıyor…") ?: "Stockfish hazırlanıyor…"
+        val bestMove = prefs.getString("best_move", null)
+        val moveStatus = prefs.getString("move_status", "FEN oyun bilgileri bekleniyor.") ?: "FEN oyun bilgileri bekleniyor."
+        val moveLine = if (bestMove != null && bestMove.length >= 4) {
+            "ÖNERİLEN HAMLE: ${bestMove.substring(0, 2)} → ${bestMove.substring(2, 4)}" +
+                if (bestMove.length > 4) " = ${bestMove.last().uppercaseChar()}" else ""
+        } else moveStatus
         analysisText?.text = when {
             placement == null -> "$engineStatus\nTahta ve taşlar bekleniyor…"
             valid && stable -> "TAHTA SABİT • $recognized/64 • %.0f%%\n$placement\n$engineStatus\nTam FEN ve hamle sırası bekleniyor".format(confidence * 100f)
