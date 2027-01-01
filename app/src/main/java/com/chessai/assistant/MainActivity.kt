@@ -9,6 +9,7 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -23,6 +24,15 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private val captureRequestCode = 4107
     private val notificationPermissionRequestCode = 4108
+    private var overlayStateReceiverRegistered = false
+
+    private val overlayStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val state = intent?.getStringExtra(OverlayService.EXTRA_STATE) ?: return
+            val error = intent.getStringExtra(OverlayService.EXTRA_ERROR)
+            renderOverlayState(state, error)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,8 +41,59 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized && !Settings.canDrawOverlays(this)) {
-            status.text = "Yüzen pencere izni gerekli. Önce izin ver."
+        registerOverlayStateReceiver()
+        if (::status.isInitialized) {
+            if (!Settings.canDrawOverlays(this)) {
+                status.text = "Yüzen pencere izni gerekli. Önce izin ver."
+            } else {
+                val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+                val state = prefs.getString(OverlayService.KEY_OVERLAY_STATE, null)
+                if (state != null) {
+                    renderOverlayState(
+                        state,
+                        prefs.getString(OverlayService.KEY_OVERLAY_ERROR, null)
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        unregisterOverlayStateReceiver()
+        super.onPause()
+    }
+
+    private fun registerOverlayStateReceiver() {
+        if (overlayStateReceiverRegistered) return
+        val filter = android.content.IntentFilter(OverlayService.ACTION_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(overlayStateReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(overlayStateReceiver, filter)
+        }
+        overlayStateReceiverRegistered = true
+    }
+
+    private fun unregisterOverlayStateReceiver() {
+        if (!overlayStateReceiverRegistered) return
+        try {
+            unregisterReceiver(overlayStateReceiver)
+        } catch (error: IllegalArgumentException) {
+            Log.w("ChessAI.MainActivity", "Overlay state receiver was already unregistered", error)
+        } finally {
+            overlayStateReceiverRegistered = false
+        }
+    }
+
+    private fun renderOverlayState(state: String, error: String?) {
+        if (!::status.isInitialized) return
+        status.text = when (state) {
+            OverlayService.STATE_STARTING -> "Yüzen pencere başlatılıyor…"
+            OverlayService.STATE_RUNNING -> "Yüzen pencere açık. Kapatmak için paneldeki ✕ düğmesine bas."
+            OverlayService.STATE_FAILED -> "Yüzen pencere başlatılamadı: ${error ?: "Ayrıntı kaydedildi."}"
+            OverlayService.STATE_STOPPED -> "Yüzen pencere kapatıldı."
+            else -> status.text
         }
     }
 
@@ -155,14 +216,32 @@ class MainActivity : Activity() {
             return
         }
         val intent = Intent(this, OverlayService::class.java)
+        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+            .putString(OverlayService.KEY_OVERLAY_STATE, OverlayService.STATE_STARTING)
+            .remove(OverlayService.KEY_OVERLAY_ERROR)
+            .remove(OverlayService.KEY_OVERLAY_STACKTRACE)
+            .putBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false)
+            .apply()
+        status.text = "Yüzen pencere başlatılıyor…"
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-            status.text = "Yüzen pencere başlatılıyor…"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
         } catch (error: Exception) {
+            Log.e("ChessAI.MainActivity", "Unable to request overlay service start", error)
             val reason = error.javaClass.simpleName + ": " + (error.message ?: "Ayrıntı yok")
+            val stack = java.io.StringWriter().also { writer ->
+                error.printStackTrace(java.io.PrintWriter(writer))
+            }.toString()
             getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
-                .putString("overlay_error", reason).apply()
-            status.text = "Yüzen pencere başlatılamadı: $reason"
+                .putString(OverlayService.KEY_OVERLAY_STATE, OverlayService.STATE_FAILED)
+                .putString(OverlayService.KEY_OVERLAY_ERROR, reason)
+                .putString(OverlayService.KEY_OVERLAY_STACKTRACE, stack.take(16_000))
+                .putBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false)
+                .apply()
+            renderOverlayState(OverlayService.STATE_FAILED, reason)
         }
     }
 
