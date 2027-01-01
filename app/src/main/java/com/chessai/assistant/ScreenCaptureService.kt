@@ -31,7 +31,9 @@ class ScreenCaptureService : Service() {
     @Volatile private var boardStatus = "Satranç tahtası aranıyor…"
     private var lastDetectionAt = 0L
     private var pieceRecognizer: PieceRecognizer? = null
-    private var stockfishEngine: StockfishEngine? = null
+    @Volatile private var stockfishEngine: StockfishEngine? = null
+    @Volatile private var analysisInProgress = false
+    @Volatile private var lastAnalyzedFen: String? = null
     private var lastPlacement: String? = null
     private var stablePlacementFrames = 0
     @Volatile private var engineStatus = "Stockfish hazırlanıyor…"
@@ -130,6 +132,7 @@ class ScreenCaptureService : Service() {
                                 .apply()
                             sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
                             if (stable) {
+                                normalizedPlacement?.let { requestPositionAnalysis(it) }
                                 "Tahta doğrulandı • sabit • ${result.recognized}/64 kare"
                             } else if (validation.valid) {
                                 "Tahta adayı • ardışık doğrulama bekleniyor • ${result.recognized}/64"
@@ -181,6 +184,48 @@ class ScreenCaptureService : Service() {
         }, "StockfishStartup").start()
         handler.postDelayed(statsUpdater, 5000L)
         updateNotification("Canlı ekran akışı etkin • satranç tahtası aranıyor")
+    }
+
+    private fun requestPositionAnalysis(placement: String) {
+        val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+        val metadata = getSharedPreferences("chess_settings", MODE_PRIVATE)
+            .getString("fen_metadata", "").orEmpty()
+        val fen = FenBuilder.build(placement, metadata)
+        if (fen == null) {
+            prefs.edit().remove("best_move")
+                .putString("move_status", "Geçerli tam FEN için oyun bilgilerini gir veya düzelt.").apply()
+            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+            return
+        }
+        if (fen == lastAnalyzedFen || analysisInProgress) return
+        val engine = stockfishEngine
+        if (engine == null) {
+            prefs.edit().putString("move_status", "Stockfish hazırlanıyor…").apply()
+            return
+        }
+        analysisInProgress = true
+        lastAnalyzedFen = fen
+        prefs.edit().remove("best_move").putString("move_status", "Konum Stockfish tarafından analiz ediliyor…").apply()
+        sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+        Thread({
+            try {
+                val move = engine.analyze(fen, 12)
+                if (move != null) {
+                    prefs.edit().putString("best_move", move)
+                        .putString("move_status", "Stockfish önerisi • derinlik 12").apply()
+                } else {
+                    lastAnalyzedFen = null
+                    prefs.edit().remove("best_move")
+                        .putString("move_status", "Bu konum için hamle üretilemedi; FEN bilgilerini kontrol et.").apply()
+                }
+            } catch (_: Exception) {
+                lastAnalyzedFen = null
+                prefs.edit().remove("best_move").putString("move_status", "Analiz sırasında hata oluştu.").apply()
+            } finally {
+                analysisInProgress = false
+                sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+            }
+        }, "StockfishPositionAnalysis").start()
     }
 
     private fun createNotificationChannel() {
