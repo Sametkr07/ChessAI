@@ -31,6 +31,8 @@ class ScreenCaptureService : Service() {
     @Volatile private var boardStatus = "Satranç tahtası aranıyor…"
     private var lastDetectionAt = 0L
     private var pieceRecognizer: PieceRecognizer? = null
+    private var lastPlacement: String? = null
+    private var stablePlacementFrames = 0
 
     private val statsUpdater = object : Runnable {
         override fun run() {
