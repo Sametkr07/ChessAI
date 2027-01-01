@@ -1,7 +1,9 @@
 package com.chessai.assistant
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -16,6 +18,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private val captureRequestCode = 4107
+    private val notificationPermissionRequestCode = 4108
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +54,7 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 6)
         }
         val version = TextView(this).apply {
-            text = "Sürüm 0.4.0"
+            text = "Sürüm 0.4.1"
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -87,7 +90,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Başlatınca Android'in ekran paylaşımı onayı gösterilir. Onay verirsen ekran görüntüsü uygulama içinde işlenmek üzere alınır. İstediğin an bildirimi veya Durdur düğmesini kullanabilirsin."
+            text = "Başlatınca önce bildirim izni, ardından Android'in ekran paylaşımı onayı istenir. Onay verirsen ekran kareleri uygulama içinde işlenmek üzere alınır. İstediğin an Durdur düğmesini kullanabilirsin."
             textSize = 13f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -121,8 +124,36 @@ class MainActivity : Activity() {
     }
 
     private fun requestScreenCapture() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                notificationPermissionRequestCode
+            )
+            return
+        }
+        launchScreenCaptureConsent()
+    }
+
+    private fun launchScreenCaptureConsent() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != notificationPermissionRequestCode) return
+
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            launchScreenCaptureConsent()
+        } else {
+            status.text = "Bildirim izni verilmedi. Canlı yakalama bildirimi görünmeyebilir. Android uygulama ayarlarından bildirim iznini açıp tekrar dene."
+        }
     }
 
     @Deprecated("Required for MediaProjection consent result on supported Android versions")
