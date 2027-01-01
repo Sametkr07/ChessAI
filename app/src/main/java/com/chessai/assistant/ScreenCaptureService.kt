@@ -30,6 +30,7 @@ class ScreenCaptureService : Service() {
     private var captureStartedAt = 0L
     @Volatile private var boardStatus = "Satranç tahtası aranıyor…"
     private var lastDetectionAt = 0L
+    private var pieceRecognizer: PieceRecognizer? = null
 
     private val statsUpdater = object : Runnable {
         override fun run() {
@@ -102,7 +103,11 @@ class ScreenCaptureService : Service() {
                     lastDetectionAt = now
                     val candidate = ChessboardDetector.detect(frame)
                     boardStatus = if (candidate != null) {
-                        "Tahta adayı bulundu (" + (candidate.confidence * 100).toInt() + "%)"
+                        val recognizer = pieceRecognizer ?: PieceRecognizer(applicationContext).also { pieceRecognizer = it }
+                        val result = recognizer.recognize(frame, candidate)
+                        if (result != null) {
+                            "Tahta bulundu • ${result.recognized}/64 kare • FEN: ${result.placement}"
+                        } else "Tahta bulundu • taş analizi bekleniyor"
                     } else "Satranç tahtası aranıyor"
                 }
             } finally {
@@ -154,6 +159,8 @@ class ScreenCaptureService : Service() {
         captureHandler = null
         projection?.stop()
         projection = null
+        try { pieceRecognizer?.close() } catch (_: Exception) { }
+        pieceRecognizer = null
         super.onDestroy()
     }
 
