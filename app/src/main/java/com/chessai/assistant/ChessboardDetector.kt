@@ -6,8 +6,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * First-pass board-region proposal using the alternating light/dark square pattern.
- * It is deliberately conservative and does not identify chess pieces or generate FEN.
+ * Experimental checkerboard-region proposal.
+ * Searches cell sizes that can fit an 8x8 board across the screen width,
+ * then scores the alternating-square luminance pattern.
  */
 object ChessboardDetector {
     data class BoardRect(val left: Int, val top: Int, val right: Int, val bottom: Int, val confidence: Float)
@@ -33,44 +34,62 @@ object ChessboardDetector {
             return (299 * r + 587 * g + 114 * b) / 1000
         }
 
-        // Coarse-to-fine search limits CPU use on phone-sized screens.
-        val minCell = max(12, min(width, height) / 90)
-        val maxCell = min(width, height) / 9
+        // A full-width 8x8 board has cells close to width/8. Search a bounded range.
+        val base = min(width, height)
+        val minCell = max(18, (base * 0.085f).toInt())
+        val maxCell = min(width / 8, (base * 0.125f).toInt())
+        if (maxCell < minCell) return null
+
         var best: BoardRect? = null
         var bestScore = 0f
         var cell = minCell
         while (cell <= maxCell) {
-            val step = max(12, cell)
-            val inset = max(2, cell / 4)
+            val positionStep = max(12, cell / 2)
+            val inset = max(3, cell / 4)
             var top = 0
             while (top + cell * 8 <= height) {
                 var left = 0
                 while (left + cell * 8 <= width) {
-                    var light = 0L
-                    var dark = 0L
-                    var lc = 0
-                    var dc = 0
+                    var even = 0L
+                    var odd = 0L
+                    var evenCount = 0
+                    var oddCount = 0
+                    var adjacentDifference = 0L
+                    var adjacentCount = 0
                     for (row in 0 until 8) {
                         for (col in 0 until 8) {
                             val x = left + col * cell + cell / 2
                             val y = top + row * cell + cell / 2
-                            val v = (gray(x, y) + gray(x - inset, y) + gray(x, y - inset)) / 3
-                            if ((row + col) % 2 == 0) { light += v; lc++ }
-                            else { dark += v; dc++ }
+                            val value = (
+                                gray(x, y) +
+                                gray(x - inset, y - inset) +
+                                gray(x + inset, y - inset) +
+                                gray(x - inset, y + inset) +
+                                gray(x + inset, y + inset)
+                            ) / 5
+                            if ((row + col) % 2 == 0) { even += value; evenCount++ }
+                            else { odd += value; oddCount++ }
+                            if (col < 7) {
+                                val nx = x + cell
+                                adjacentDifference += abs(value - gray(nx, y))
+                                adjacentCount++
+                            }
                         }
                     }
-                    val contrast = abs(light.toFloat() / lc - dark.toFloat() / dc)
-                    val score = (contrast / 85f).coerceIn(0f, 1f)
+                    val contrast = abs(even.toFloat() / evenCount - odd.toFloat() / oddCount)
+                    val edgeContrast = adjacentDifference.toFloat() / adjacentCount.coerceAtLeast(1)
+                    // Both checker parity contrast and neighbouring-square changes are required.
+                    val score = ((contrast * 0.75f + edgeContrast * 0.25f) / 60f).coerceIn(0f, 1f)
                     if (score > bestScore) {
                         bestScore = score
                         best = BoardRect(left, top, left + cell * 8, top + cell * 8, score)
                     }
-                    left += step
+                    left += positionStep
                 }
-                top += step
+                top += positionStep
             }
-            cell += max(4, cell / 5)
+            cell += max(3, cell / 10)
         }
-        return if (bestScore >= 0.28f) best else null
+        return if (bestScore >= 0.32f) best else null
     }
 }
