@@ -1,49 +1,41 @@
 # Chess AI Assistant — Project Status
 
 ## Current stage
-Stage 3: User-authorized live screen capture.
+Stage 3: Continuous user-authorized screen capture; next is Stage 4 board recognition.
 
-## Locked product decisions
-- Platform: Android.
-- Editing environment: Acode on Android phone.
-- Main usage: chess training and post-game analysis; not concealed assistance in competitive online matches.
-- UI mode: floating overlay.
-- Board detection: automatic.
-- Chess engine planned: Stockfish.
+## Product scope
+- Android app built phone-first with Acode and GitHub Actions.
+- Intended for training and analysis of the user's own games, not hidden assistance in competitive online matches.
+- User-authorized MediaProjection only; capture is visible through Android's persistent notification.
+- No screen frames are saved or transmitted.
 
-## Stage 1 acceptance checklist
-- [x] Project files extracted and opened in Acode.
-- [x] Project uploaded to GitHub repository.
-- [x] GitHub Actions build completed successfully (run #3).
-- [x] Debug APK generated and installed by user.
-- [x] App launches and displays the Stage 1 success screen.
+## Stage 1
+- [x] Project builds, installs, and launches.
 
-## Stage 2 acceptance checklist
-- [x] Overlay permission flow implemented.
-- [x] Foreground service and persistent notification implemented.
-- [x] Floating control appears over another app.
-- [x] Floating control can be moved and closed.
-- [x] User verified overlay behavior on Android.
+## Stage 2
+- [x] Overlay permission flow and foreground service.
+- [x] Floating control appears over another app, can be moved and closed (user verified).
 
-## Stage 3 implementation checklist
-- [x] Android MediaProjection consent flow added.
-- [x] Dedicated mediaProjection foreground service added.
-- [x] Captured frames are acquired and released without saving or transmitting them.
-- [ ] Build succeeds.
-- [ ] User grants screen-capture permission and confirms persistent capture notification.
-- [ ] User confirms capture can be stopped.
+## Stage 3
+- [x] MediaProjection consent flow.
+- [x] Dedicated mediaProjection foreground service.
+- [x] ImageReader continuously consumes live screen frames and promptly releases buffers.
+- [x] Persistent notification reports live capture FPS.
+- [ ] User verifies continuous capture notification and stop control on device.
 
-## Next stages
-4. Automatic chessboard and piece recognition.
-5. FEN/position generation and validation.
-6. Stockfish integration.
-7. Analysis UI and history.
-8. Full testing and APK delivery.
+## Stage 4
+- [ ] Detect chessboard region.
+- [ ] Recognize piece positions and side to move.
+- [ ] Validate position stability across consecutive frames.
+- [ ] Generate and validate FEN.
+
+## Stage 5
+- [ ] Integrate Stockfish and analysis.
 
 ## Build configuration
 - Android Gradle Plugin: 8.7.3
-- Gradle: 8.9 (provided by GitHub Actions; wrapper is intentionally not required for this phone-first workflow)
+- Gradle: 8.9 via GitHub Actions
 - Kotlin: 2.0.21
 - JDK: 17
-- Compile / Target SDK: 35
-- Minimum SDK: 26
+- compileSdk / targetSdk: 35
+- minSdk: 26
