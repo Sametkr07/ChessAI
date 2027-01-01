@@ -58,7 +58,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, 24, 0, 12)
         }
         status = TextView(this).apply {
-            text = "Canlı karelerde 8×8 dama desenine benzeyen tahta bölgesi aranır. Bu ilk deneme yalnızca tahta adayı bulur; taşları tanımaz ve hamle önermez."
+            text = "Canlı karelerde 8×8 tahta aranır ve çevrimdışı yapay zekâ modeliyle 64 karedeki taşlar sınıflandırılır. FEN yerleşimi bildirimde gösterilir. Hamle önerisi henüz eklenmedi."
             textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(8, 8, 8, 18)
         }
