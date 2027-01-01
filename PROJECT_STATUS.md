@@ -19,9 +19,12 @@ Stage 4: Board-region detection plus offline neural per-square piece classificat
 - [x] Run candidate scan periodically on captured frames using a background handler thread.
 - [ ] Validate candidate detection on a real chessboard screen.
 - [ ] Improve board bounds and orientation detection.
-- [ ] Recognize piece type and color.
+- [x] Add offline per-square classifier and publish its 8x8 placement, recognized-square count, and confidence to the overlay.
+- [ ] Validate piece type and color against varied real-game boards; the current neural model is experimental.
 - [ ] Validate stable positions across consecutive frames.
-- [ ] Generate and validate FEN.
+- [ ] Validate FEN legality and orientation before engine analysis.
+
+The capture service now writes each classifier result to shared analysis state and broadcasts an update so the floating panel can display it. This fixes the previous disconnect where the notification showed a candidate FEN but the overlay remained on “Tahta ve taşlar bekleniyor”.
 
 The current detector only proposes a possible board rectangle. It does not recognize pieces and does not generate FEN. Candidate confidence is experimental and must be checked on-device.
 
