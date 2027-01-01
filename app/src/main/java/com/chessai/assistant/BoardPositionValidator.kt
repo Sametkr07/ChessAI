@@ -13,6 +13,8 @@ object BoardPositionValidator {
         var blackPawns = 0
         var whitePieces = 0
         var blackPieces = 0
+        var whiteKingSquare: Pair<Int, Int>? = null
+        var blackKingSquare: Pair<Int, Int>? = null
 
         for ((rankIndex, rank) in ranks.withIndex()) {
             if (rank.isEmpty()) return Validation(false, "Boş sıra bulundu")
@@ -25,8 +27,8 @@ object BoardPositionValidator {
                         files += symbol.digitToInt()
                         previousWasDigit = true
                     }
-                    symbol == 'K' -> { whiteKings++; whitePieces++; files++; previousWasDigit = false }
-                    symbol == 'k' -> { blackKings++; blackPieces++; files++; previousWasDigit = false }
+                    symbol == 'K' -> { whiteKings++; whitePieces++; whiteKingSquare = rankIndex to files; files++; previousWasDigit = false }
+                    symbol == 'k' -> { blackKings++; blackPieces++; blackKingSquare = rankIndex to files; files++; previousWasDigit = false }
                     symbol in "QRBNP" -> {
                         whitePieces++; if (symbol == 'P') whitePawns++
                         files++; previousWasDigit = false
@@ -47,6 +49,12 @@ object BoardPositionValidator {
 
         if (whiteKings != 1 || blackKings != 1) return Validation(false, "Tam olarak bir beyaz ve bir siyah şah gerekli")
         if (whitePawns > 8 || blackPawns > 8) return Validation(false, "Bir renkte sekizden fazla piyon olamaz")
+        val whiteKing = whiteKingSquare!!
+        val blackKing = blackKingSquare!!
+        if (kotlin.math.abs(whiteKing.first - blackKing.first) <= 1 &&
+            kotlin.math.abs(whiteKing.second - blackKing.second) <= 1) {
+            return Validation(false, "Şahlar bitişik karelerde bulunamaz")
+        }
         if (whitePieces > 16 || blackPieces > 16) return Validation(false, "Bir renkte on altıdan fazla taş olamaz")
         return Validation(true, "Taş yerleşimi yapısal olarak geçerli")
     }
