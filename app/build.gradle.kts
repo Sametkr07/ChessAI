@@ -15,6 +15,7 @@ android {
         versionCode = 11
         versionName = "0.7.4"
     }
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -40,3 +41,40 @@ val downloadChessPieceModel by tasks.registering {
 }
 
 tasks.named("preBuild").configure { dependsOn(downloadChessPieceModel) }
+
+
+val downloadStockfishAndroid by tasks.registering {
+    val nativeDir = layout.projectDirectory.dir("src/main/jniLibs/arm64-v8a").asFile
+    val engineFile = nativeDir.resolve("libstockfish.so")
+    val archive = layout.buildDirectory.file("downloads/stockfish-android-arm64-universal.tar.gz").get().asFile
+    outputs.file(engineFile)
+    doLast {
+        if (!engineFile.exists() || engineFile.length() < 10_000_000L) {
+            archive.parentFile.mkdirs()
+            archive.delete()
+            URL("https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-android-arm64-universal.tar.gz").openStream().use { input ->
+                archive.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(archive.length() > 50_000_000L) { "Stockfish archive download incomplete" }
+            val extractDir = layout.buildDirectory.dir("stockfish-extract").get().asFile
+            project.delete(extractDir)
+            extractDir.mkdirs()
+            project.exec {
+                commandLine("tar", "-xzf", archive.absolutePath, "-C", extractDir.absolutePath)
+            }
+            val binary = extractDir.walkTopDown().firstOrNull {
+                it.isFile && (it.name == "stockfish-android-arm64-universal" || it.name == "stockfish")
+            } ?: error("Stockfish Android executable not found in official archive")
+            nativeDir.mkdirs()
+            binary.copyTo(engineFile, overwrite = true)
+            engineFile.setExecutable(true, false)
+            val license = extractDir.walkTopDown().firstOrNull { it.isFile && it.name == "Copying.txt" }
+            if (license != null) {
+                val licenseDir = layout.projectDirectory.dir("src/main/assets/licenses").asFile
+                licenseDir.mkdirs()
+                license.copyTo(licenseDir.resolve("Stockfish-Copying.txt"), overwrite = true)
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(downloadStockfishAndroid) }
