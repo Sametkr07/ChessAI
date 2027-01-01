@@ -108,7 +108,11 @@ class ScreenCaptureService : Service() {
                         if (result != null) {
                             "Tahta bulundu • ${result.recognized}/64 kare • FEN: ${result.placement}"
                         } else "Tahta bulundu • taş analizi bekleniyor"
-                    } else "Satranç tahtası aranıyor"
+                    } else {
+                        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
+                        sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+                        "Satranç tahtası aranıyor"
+                    }
                 }
             } finally {
                 frame.close()
