@@ -78,9 +78,14 @@ class ScreenCaptureServiceLifecycleTest {
                 ?: throw AssertionError("Android MediaProjection consent confirmation was not found")
             consent.click()
 
+            val reachedRunning = awaitState(ScreenCaptureService.STATE_RUNNING, 20_000L)
+            val captureState = preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null)
+            val captureError = preferences.getString(ScreenCaptureService.KEY_CAPTURE_ERROR, null)
+            val captureStack = preferences.getString(ScreenCaptureService.KEY_CAPTURE_STACKTRACE, null)
             assertTrue(
-                "A real MediaProjection grant should start the capture service",
-                awaitState(ScreenCaptureService.STATE_RUNNING, 20_000L)
+                "A real MediaProjection grant should start the capture service; " +
+                    "state=$captureState; error=$captureError; stack=$captureStack",
+                reachedRunning
             )
             assertTrue(
                 "ImageReader should deliver frames after consent",
