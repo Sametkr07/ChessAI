@@ -8,9 +8,7 @@ concurrency:
 on:
   workflow_dispatch:
   push:
-    branches:
-      - "main"
-      - "feature/screen-capture-stage2"
+    branches: [ "main" ]
   pull_request:
     branches:
       - "main"
