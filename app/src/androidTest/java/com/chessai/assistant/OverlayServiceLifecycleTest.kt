@@ -10,7 +10,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,9 +107,9 @@ class OverlayServiceLifecycleTest {
             assertTrue("Missing permission should produce a controlled failure",
                 awaitState(OverlayService.STATE_FAILED))
             val reason = preferences.getString(OverlayService.KEY_OVERLAY_ERROR, null)
-            assertNotNull("Failure reason should be persisted", reason)
+                ?: throw AssertionError("Failure reason should be persisted")
             assertTrue("Failure should identify the missing overlay permission",
-                reason!!.contains("SecurityException") || reason.contains("izin", ignoreCase = true))
+                reason.contains("SecurityException") || reason.contains("izin", ignoreCase = true))
             assertFalse("Failed startup must not leave a window attached",
                 preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
 
