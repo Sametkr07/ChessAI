@@ -12,9 +12,31 @@ android {
         applicationId = "com.chessai.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.8.0"
+        versionCode = 13
+        versionName = "0.8.1"
     }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+            val keystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+            val keyAliasValue = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+            val keyPasswordValue = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull ?: keystorePassword
+            if (keystorePath != null && keystorePassword != null && keyAliasValue != null && keyPasswordValue != null) {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
