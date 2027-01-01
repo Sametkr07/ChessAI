@@ -141,6 +141,7 @@ class ScreenCaptureService : Service() {
                             }
                         } else {
                             lastPlacement = null
+                            lastAnalyzedFen = null
                             stablePlacementFrames = 0
                             getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
                             sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
@@ -148,6 +149,7 @@ class ScreenCaptureService : Service() {
                         }
                     } else {
                         lastPlacement = null
+                        lastAnalyzedFen = null
                         stablePlacementFrames = 0
                         getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
                         sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
