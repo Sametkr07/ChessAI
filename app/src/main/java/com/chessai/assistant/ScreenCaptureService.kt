@@ -98,7 +98,7 @@ class ScreenCaptureService : Service() {
             try {
                 framesSinceUpdate++
                 val now = System.currentTimeMillis()
-                if (now - lastDetectionAt >= 1500L) {
+                if (now - lastDetectionAt >= 3000L) {
                     lastDetectionAt = now
                     val candidate = ChessboardDetector.detect(frame)
                     boardStatus = if (candidate != null) {
