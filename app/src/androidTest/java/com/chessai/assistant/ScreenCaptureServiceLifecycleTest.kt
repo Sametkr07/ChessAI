@@ -205,11 +205,12 @@ class ScreenCaptureServiceLifecycleTest {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < deadline) {
             for (label in labels) {
-                val byText = device.findObject(By.text(label))
-                    ?: device.findObject(By.textContains(label))
-                if (byText != null && byText.isClickable) return byText
-                val byDescription = device.findObject(By.descContains(label))
-                if (byDescription != null && byDescription.isClickable) return byDescription
+                val byText = device.findObjects(By.textContains(label))
+                    .firstOrNull { it.isClickable }
+                if (byText != null) return byText
+                val byDescription = device.findObjects(By.descContains(label))
+                    .firstOrNull { it.isClickable }
+                if (byDescription != null) return byDescription
             }
             SystemClock.sleep(250L)
         }
