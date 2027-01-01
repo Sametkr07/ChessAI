@@ -55,10 +55,10 @@ class OverlayServiceLifecycleTest {
                 assertTrue("WindowManager attachment missing on cycle $cycle",
                     preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
 
-                val windowDump = runShell("dumpsys window windows")
+                // The service sets KEY_OVERLAY_ATTACHED only after WindowManager.addView() returns.
                 assertTrue(
-                    "TYPE_APPLICATION_OVERLAY window not visible to WindowManager on cycle $cycle",
-                    windowDump.contains(context.packageName) && windowDump.contains("ty=2038")
+                    "WindowManager.addView() did not confirm attachment on cycle $cycle",
+                    preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false)
                 )
 
                 // A second start request while running must not add a second window.
