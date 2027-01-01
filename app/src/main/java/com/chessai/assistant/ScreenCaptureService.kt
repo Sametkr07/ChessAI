@@ -103,7 +103,7 @@ class ScreenCaptureService : Service() {
             val wallElapsed = (now - previousStatsAtMs).coerceAtLeast(1L)
             val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
             val cpuPercent = (cpuElapsed * 100f / (wallElapsed * cores)).coerceIn(0f, 100f)
-            val memoryMb = Debug.getPss() / 1024f
+            val memoryMb = readProcessMemoryMb()
             val thermalStatus = readThermalStatus()
 
             getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
@@ -252,6 +252,10 @@ class ScreenCaptureService : Service() {
             val engine = StockfishEngine(applicationContext)
             try {
                 val status = engine.startAndCheck()
+                if (stopping) {
+                    engine.close()
+                    return@Thread
+                }
                 val testMove = if (status == "Stockfish 19 hazır") {
                     engine.analyze(
                         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -390,6 +394,15 @@ class ScreenCaptureService : Service() {
                 Log.e(TAG, "Unable to resize MediaProjection surface", error)
                 failCapture(error)
             }
+        }
+    }
+
+    private fun readProcessMemoryMb(): Float {
+        return try {
+            Debug.getPss() / 1024f
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to read process memory usage", error)
+            -1f
         }
     }
 
@@ -579,10 +592,10 @@ class ScreenCaptureService : Service() {
                 val currentFen = currentPlacement?.takeIf { currentIsStable }
                     ?.let { FenBuilder.build(it, currentMetadata) }
                 val resultStillMatchesPosition = currentFen == fen
-                if (resultStillMatchesPosition && move != null) {
+                if (!stopping && resultStillMatchesPosition && move != null) {
                     prefs.edit().putString("best_move", move)
                         .putString("move_status", "Stockfish önerisi • derinlik 12").apply()
-                } else if (resultStillMatchesPosition) {
+                } else if (!stopping && resultStillMatchesPosition) {
                     lastAnalyzedFen = null
                     prefs.edit().remove("best_move")
                         .putString("move_status", "Bu konum için hamle üretilemedi; FEN bilgilerini kontrol et.").apply()
@@ -690,9 +703,10 @@ class ScreenCaptureService : Service() {
                 worker.quitSafely()
                 Thread({
                     try {
-                        worker.join(CLEANUP_JOIN_TIMEOUT_MS)
+                        worker.join()
                     } catch (error: InterruptedException) {
                         Thread.currentThread().interrupt()
+                        return@Thread
                     }
                     try {
                         readerToClose?.close()
@@ -747,6 +761,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun failCaptureStart(error: Exception, startId: Int) {
+        stopping = true
         Log.e(
             TAG,
             "Screen capture startup failed (sdk=${Build.VERSION.SDK_INT}, targetSdk=${applicationInfo.targetSdkVersion}, manufacturer=${Build.MANUFACTURER}, device=${Build.DEVICE})",
@@ -760,6 +775,7 @@ class ScreenCaptureService : Service() {
 
     private fun failCapture(error: Throwable) {
         if (stopping) return
+        stopping = true
         Log.e(TAG, "Screen capture session failed", error)
         val exception = if (error is Exception) error else IllegalStateException(error)
         publishCaptureFailure(exception)
