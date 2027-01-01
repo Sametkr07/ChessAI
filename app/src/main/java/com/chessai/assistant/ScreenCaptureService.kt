@@ -5,13 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.WindowManager
 
@@ -19,6 +22,21 @@ class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var framesSinceUpdate = 0
+    private var totalFrames = 0L
+    private var captureStartedAt = 0L
+
+    private val statsUpdater = object : Runnable {
+        override fun run() {
+            val elapsed = (System.currentTimeMillis() - captureStartedAt).coerceAtLeast(1L)
+            val fps = framesSinceUpdate * 1000f / elapsed
+            updateNotification("Canlı ekran akışı etkin • %.1f FPS".format(fps))
+            framesSinceUpdate = 0
+            captureStartedAt = System.currentTimeMillis()
+            handler.postDelayed(this, 5000L)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -26,17 +44,14 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent == null) {
             stopSelf()
             return START_NOT_STICKY
         }
-
-        if (intent.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        startForeground(NOTIFICATION_ID, buildNotification())
 
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
@@ -45,20 +60,30 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_RESULT_DATA)
         }
-
         if (resultData == null) {
             stopSelf()
             return START_NOT_STICKY
         }
 
         try {
+            val notification = buildNotification("Ekran akışı başlatılıyor…")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
                     stopSelf()
                 }
-            }, null)
+            }, handler)
             startCapture()
         } catch (_: Exception) {
             stopSelf()
@@ -75,23 +100,36 @@ class ScreenCaptureService : Service() {
         val height = metrics.heightPixels.coerceAtLeast(1)
         val density = metrics.densityDpi
 
-        imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
+        imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 3)
         imageReader?.setOnImageAvailableListener({ reader ->
-            reader.acquireLatestImage()?.close()
-        }, null)
+            val image = reader.acquireLatestImage()
+            if (image != null) {
+                // Frames are consumed continuously; image buffers are always released promptly.
+                totalFrames++
+                framesSinceUpdate++
+                image.close()
+            }
+        }, handler)
 
         virtualDisplay = projection?.createVirtualDisplay(
-            "ChessAI-ScreenCapture",
+            "ChessAI-LiveScreen",
             width,
             height,
             density,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader?.surface,
             null,
-            null
+            handler
         )
 
-        if (virtualDisplay == null) stopSelf()
+        if (virtualDisplay == null) {
+            stopSelf()
+            return
+        }
+
+        captureStartedAt = System.currentTimeMillis()
+        handler.postDelayed(statsUpdater, 5000L)
+        updateNotification("Canlı ekran akışı etkin • kareler alınıyor")
     }
 
     private fun createNotificationChannel() {
@@ -105,21 +143,27 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, CHANNEL_ID)
         else
             Notification.Builder(this)
 
         return builder
-            .setContentTitle("Chess AI Assistant ekranı izliyor")
-            .setContentText("Ekran yakalama açık. Durdurmak için uygulamayı aç.")
+            .setContentTitle("Chess AI Assistant")
+            .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
     }
 
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
     override fun onDestroy() {
+        handler.removeCallbacks(statsUpdater)
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.close()
