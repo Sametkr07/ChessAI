@@ -118,7 +118,7 @@ class OverlayServiceLifecycleTest {
     }
 
     @Test
-    fun revokingOverlayPermissionAfterAttachmentAllowsSafeShutdown() {
+    fun revokingOverlayPermissionWhileOpenIsReportedAndStopsSafely() {
         runShell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         assertTrue("Overlay permission should be granted before startup", Settings.canDrawOverlays(context))
 
@@ -141,15 +141,22 @@ class OverlayServiceLifecycleTest {
             SystemClock.sleep(300L)
 
             scenario.onActivity { activity ->
-                activity.startService(
-                    Intent(activity, OverlayService::class.java).setAction(OverlayService.ACTION_STOP)
-                )
+                val repeatedStart = Intent(activity, OverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    activity.startForegroundService(repeatedStart)
+                } else {
+                    activity.startService(repeatedStart)
+                }
             }
 
-            assertTrue("Service should stop safely after permission revocation",
-                awaitState(OverlayService.STATE_STOPPED))
+            assertTrue("A repeated start after permission revocation must report failure",
+                awaitState(OverlayService.STATE_FAILED))
             assertFalse("Revoked permission must not leave the overlay marked as attached",
                 preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, true))
+            val reason = preferences.getString(OverlayService.KEY_OVERLAY_ERROR, null)
+                ?: throw AssertionError("Revoked overlay permission failure should be recorded")
+            assertTrue("Failure should identify revoked overlay permission",
+                reason.contains("SecurityException") || reason.contains("izin", ignoreCase = true))
             scenario.onActivity { activity ->
                 assertFalse("Permission revocation must not finish MainActivity", activity.isFinishing)
             }
