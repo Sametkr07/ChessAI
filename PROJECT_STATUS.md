@@ -28,8 +28,18 @@ The capture service now writes each classifier result to shared analysis state a
 
 The current detector proposes a board rectangle and the offline classifier produces an experimental placement. A placement is now marked stable only after two consecutive identical valid classifications. This is a safety gate, not proof that every piece is classified correctly; board orientation and side-to-move still need reliable handling.
 
-## Stage 5
-- [ ] Integrate Stockfish after board and FEN validation.
+## Stage 5 — Stockfish integration
+- [x] Package official Stockfish 19 Android ARM64 universal engine in the APK build.
+- [x] Add a UCI process controller and perform a startup handshake.
+- [x] Run a known initial-position search as an engine self-test.
+- [ ] Verify the packaged engine starts successfully on the user's Samsung device.
+- [ ] Build complete FEN metadata (side to move, castling rights, en-passant square, move counters).
+- [ ] Validate legal position state before requesting a move from Stockfish.
+- [ ] Display best move in coordinate form and a visual from/to indicator in the floating overlay.
+
+Stockfish is not yet analyzing the detected screen position. The current image classifier supplies only piece placement; it does not reliably determine side to move, castling rights, en-passant state, or move counters. The app deliberately does not invent these fields or show a potentially incorrect move. The engine self-test uses the standard initial position only.
+
+Stockfish source and GPL-3.0 license: https://github.com/official-stockfish/Stockfish/tree/sf_19
 
 ## Build configuration
 - Android Gradle Plugin: 8.7.3
