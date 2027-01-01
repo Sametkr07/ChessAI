@@ -3,6 +3,7 @@ package com.chessai.assistant
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -36,6 +37,9 @@ class ScreenCaptureServiceLifecycleTest {
     fun resetPreviousCaptureState() {
         context.stopService(Intent(context, ScreenCaptureService::class.java))
         SystemClock.sleep(300L)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runShell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        }
         preferences.edit()
             .putString(ScreenCaptureService.KEY_CAPTURE_STATE, ScreenCaptureService.STATE_STOPPED)
             .remove(ScreenCaptureService.KEY_CAPTURE_ERROR)
@@ -182,6 +186,13 @@ class ScreenCaptureServiceLifecycleTest {
             }
         }
         return null
+    }
+
+    private fun runShell(command: String): String {
+        val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(descriptor)
+            .bufferedReader()
+            .use { it.readText() }
     }
 
     private fun awaitCaptureDimensionsChange(
