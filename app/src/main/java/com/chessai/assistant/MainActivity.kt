@@ -29,10 +29,17 @@ class MainActivity : Activity() {
     private var overlayStateReceiverRegistered = false
 
     private val overlayStateReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            val state = intent?.getStringExtra(OverlayService.EXTRA_STATE) ?: return
-            val error = intent.getStringExtra(OverlayService.EXTRA_ERROR)
-            renderOverlayState(state, error)
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                OverlayService.ACTION_STATE_CHANGED -> {
+                    val state = intent.getStringExtra(OverlayService.EXTRA_STATE) ?: return
+                    renderOverlayState(state, intent.getStringExtra(OverlayService.EXTRA_ERROR))
+                }
+                ScreenCaptureService.ACTION_STATE_CHANGED -> {
+                    val state = intent.getStringExtra(ScreenCaptureService.EXTRA_STATE) ?: return
+                    renderCaptureState(state, intent.getStringExtra(ScreenCaptureService.EXTRA_ERROR))
+                }
+            }
         }
     }
 
@@ -45,17 +52,24 @@ class MainActivity : Activity() {
         super.onResume()
         registerOverlayStateReceiver()
         if (::status.isInitialized) {
+            val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
             if (!Settings.canDrawOverlays(this)) {
                 status.text = "Yüzen pencere izni gerekli. Önce izin ver."
             } else {
-                val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
-                val state = prefs.getString(OverlayService.KEY_OVERLAY_STATE, null)
-                if (state != null) {
+                val overlayState = prefs.getString(OverlayService.KEY_OVERLAY_STATE, null)
+                if (overlayState != null) {
                     renderOverlayState(
-                        state,
+                        overlayState,
                         prefs.getString(OverlayService.KEY_OVERLAY_ERROR, null)
                     )
                 }
+            }
+            val captureState = prefs.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null)
+            if (captureState != null) {
+                renderCaptureState(
+                    captureState,
+                    prefs.getString(ScreenCaptureService.KEY_CAPTURE_ERROR, null)
+                )
             }
         }
     }
@@ -67,7 +81,10 @@ class MainActivity : Activity() {
 
     private fun registerOverlayStateReceiver() {
         if (overlayStateReceiverRegistered) return
-        val filter = IntentFilter(OverlayService.ACTION_STATE_CHANGED)
+        val filter = IntentFilter().apply {
+            addAction(OverlayService.ACTION_STATE_CHANGED)
+            addAction(ScreenCaptureService.ACTION_STATE_CHANGED)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(overlayStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -97,6 +114,35 @@ class MainActivity : Activity() {
             OverlayService.STATE_STOPPED -> "Yüzen pencere kapatıldı."
             else -> status.text
         }
+    }
+
+    private fun renderCaptureState(state: String, error: String?) {
+        if (!::status.isInitialized) return
+        status.text = when (state) {
+            ScreenCaptureService.STATE_STARTING -> "Ekran yakalama başlatılıyor…"
+            ScreenCaptureService.STATE_RUNNING -> "Canlı tarama açık. Yakalama ve analiz bilgileri bildirimde gösteriliyor."
+            ScreenCaptureService.STATE_FAILED -> "Ekran yakalama başlatılamadı: ${error ?: "Ayrıntı kaydedildi."}"
+            ScreenCaptureService.STATE_STOPPED -> "Ekran taraması durduruldu."
+            else -> status.text
+        }
+    }
+
+    private fun storeCaptureFailure(error: Exception) {
+        Log.e("ChessAI.MainActivity", "Unable to start screen capture", error)
+        val stack = java.io.StringWriter().also { writer ->
+            error.printStackTrace(java.io.PrintWriter(writer))
+        }.toString()
+        val reason = "${error.javaClass.simpleName}: ${error.message ?: "Ayrıntı yok"}"
+        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+            .putString(ScreenCaptureService.KEY_CAPTURE_STATE, ScreenCaptureService.STATE_FAILED)
+            .putString(ScreenCaptureService.KEY_CAPTURE_ERROR, reason)
+            .putString(ScreenCaptureService.KEY_CAPTURE_STACKTRACE, stack.take(16_000))
+            .putString(
+                ScreenCaptureService.KEY_CAPTURE_DIAGNOSTICS,
+                "sdk=${Build.VERSION.SDK_INT}; targetSdk=${applicationInfo.targetSdkVersion}; manufacturer=${Build.MANUFACTURER}; device=${Build.DEVICE}"
+            )
+            .apply()
+        renderCaptureState(ScreenCaptureService.STATE_FAILED, reason)
     }
 
     private fun buildScreen() {
@@ -195,12 +241,18 @@ class MainActivity : Activity() {
         val stopButton = Button(this).apply {
             text = "EKRAN TARAMASINI DURDUR"
             setOnClickListener {
-                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
-                status.text = "Ekran taraması durduruldu."
+                val stopIntent = Intent(this@MainActivity, ScreenCaptureService::class.java)
+                    .setAction(ScreenCaptureService.ACTION_STOP)
+                try {
+                    startService(stopIntent)
+                    status.text = "Ekran taraması durduruluyor…"
+                } catch (error: Exception) {
+                    storeCaptureFailure(error)
+                }
             }
         }
         val note = TextView(this).apply {
-            text = "Başlatınca bildirim ve ekran paylaşımı izinleri istenir. Bildirimde FPS, tanınan kare sayısı ve FEN yerleşimi gösterilir. Model cihazda çevrimdışı çalışır."
+            text = "Başlatınca ekran paylaşımı izni istenir. Bildirimde yakalama FPS, analiz FPS, CPU, RAM ve termal durum ölçümleri gösterilir. Model cihazda çevrimdışı çalışır."
             textSize = 13f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
             setPadding(8, 16, 8, 0)
         }
@@ -258,8 +310,12 @@ class MainActivity : Activity() {
     }
 
     private fun launchScreenCaptureConsent() {
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+        try {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+        } catch (error: Exception) {
+            storeCaptureFailure(error)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -277,14 +333,31 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != captureRequestCode) return
         if (resultCode != RESULT_OK || data == null) {
-            status.text = "Ekran yakalama izni verilmedi."
+            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                .putString(ScreenCaptureService.KEY_CAPTURE_STATE, ScreenCaptureService.STATE_STOPPED)
+                .remove(ScreenCaptureService.KEY_CAPTURE_ERROR)
+                .apply()
+            status.text = "Ekran yakalama izni verilmedi; tarama başlatılmadı."
             return
         }
         val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
             putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
             putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
-        status.text = "Canlı tarama başladı. Bildirimde FPS ve tahta adayı durumu görünecek."
+        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+            .putString(ScreenCaptureService.KEY_CAPTURE_STATE, ScreenCaptureService.STATE_STARTING)
+            .remove(ScreenCaptureService.KEY_CAPTURE_ERROR)
+            .remove(ScreenCaptureService.KEY_CAPTURE_STACKTRACE)
+            .apply()
+        status.text = "Ekran yakalama başlatılıyor…"
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+        } catch (error: Exception) {
+            storeCaptureFailure(error)
+        }
     }
 }
