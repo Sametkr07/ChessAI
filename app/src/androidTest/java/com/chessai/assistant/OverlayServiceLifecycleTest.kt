@@ -63,6 +63,8 @@ class OverlayServiceLifecycleTest {
                 scenario.onActivity { activity -> clickStartOverlay(activity) }
                 assertTrue("Repeated start changed the service state on cycle $cycle",
                     awaitState(OverlayService.STATE_RUNNING))
+                assertTrue("Repeated start must preserve the attached window state on cycle $cycle",
+                    preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
 
                 scenario.onActivity { activity ->
                     activity.startService(
