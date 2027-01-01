@@ -212,10 +212,13 @@ class ScreenCaptureService : Service() {
         Thread({
             try {
                 val move = engine.analyze(fen, 12)
-                if (move != null) {
+                val currentPlacement = prefs.getString("placement", null)
+                val currentIsStable = prefs.getBoolean("stable", false)
+                val resultStillMatchesBoard = currentIsStable && currentPlacement == placement
+                if (resultStillMatchesBoard && move != null) {
                     prefs.edit().putString("best_move", move)
                         .putString("move_status", "Stockfish önerisi • derinlik 12").apply()
-                } else {
+                } else if (resultStillMatchesBoard) {
                     lastAnalyzedFen = null
                     prefs.edit().remove("best_move")
                         .putString("move_status", "Bu konum için hamle üretilemedi; FEN bilgilerini kontrol et.").apply()
