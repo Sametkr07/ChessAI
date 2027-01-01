@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 6)
         }
         val version = TextView(this).apply {
-            text = "Sürüm 0.3.0"
+            text = "Sürüm 0.4.0"
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -64,7 +64,7 @@ class MainActivity : Activity() {
             setPadding(0, 24, 0, 12)
         }
         status = TextView(this).apply {
-            text = "Ekran yakalama yalnızca sen izin verdiğinde başlar. Henüz satranç tahtası tanıma veya hamle önerisi yok."
+            text = "Ekran yakalama izninle sürekli kare akışı başlatır. Bu sürüm henüz satranç tahtasını tanımaz ve hamle önermez."
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -141,6 +141,6 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
-        status.text = "Ekran yakalama başlatma isteği gönderildi. Üst bildirimde etkin olduğunu kontrol et."
+        status.text = "Canlı ekran akışı başlatıldı. Bildirimde kare akışı ve FPS bilgisi görünmelidir. Tahta tanıma sonraki aşamadır."
     }
 }
