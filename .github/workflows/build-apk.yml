@@ -10,7 +10,9 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+    branches:
+      - "main"
+      - "fix/overlay-lifecycle-stage1"
 
 jobs:
   build:
