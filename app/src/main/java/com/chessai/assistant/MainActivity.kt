@@ -13,6 +13,8 @@ import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -55,7 +57,33 @@ class MainActivity : Activity() {
         val heading = TextView(this).apply {
             text = "AŞAMA 4 — SATRANÇ TAHTASI TESPİTİ"
             textSize = 18f; setTextColor(Color.rgb(214, 168, 79))
-            gravity = Gravity.CENTER; setPadding(0, 24, 0, 12)
+            gravity = Gravity.CENTER; setPadding(0, 24, 0, 8)
+        }
+        val orientationLabel = TextView(this).apply {
+            text = "Tahtada hangi renk altta?"
+            textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 4)
+        }
+        val preferences = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+        val orientationGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val whiteBottom = RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "Beyaz altta"; setTextColor(Color.WHITE)
+        }
+        val blackBottom = RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "Siyah altta"; setTextColor(Color.WHITE)
+        }
+        orientationGroup.addView(whiteBottom)
+        orientationGroup.addView(blackBottom)
+        if (preferences.getBoolean("white_at_bottom", true)) whiteBottom.isChecked = true
+        else blackBottom.isChecked = true
+        orientationGroup.setOnCheckedChangeListener { _, checkedId ->
+            preferences.edit().putBoolean("white_at_bottom", checkedId == whiteBottom.id).apply()
+            status.text = "Tahta yönü kaydedildi. Yeni taramalarda uygulanacak."
         }
         status = TextView(this).apply {
             text = "Canlı karelerde 8×8 tahta aranır ve çevrimdışı yapay zekâ modeliyle 64 karedeki taşlar sınıflandırılır. Eksik veya şüpheli taş tanıması geçerli konum sayılmaz. İki ardışık taramada aynı geçerli tahta görülmeden konum sabit kabul edilmez. Stockfish 19 motoru eklendi ve başlangıç konumunda UCI öz testi yapılıyor. Ekrandaki konum için hamle, tam FEN ve hamle sırası doğrulanınca gösterilecek."
@@ -82,7 +110,7 @@ class MainActivity : Activity() {
             textSize = 13f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
             setPadding(8, 16, 8, 0)
         }
-        listOf(logo, title, version, heading, status, overlayButton, captureButton, stopButton, note).forEach(root::addView)
+        listOf(logo, title, version, heading, orientationLabel, orientationGroup, status, overlayButton, captureButton, stopButton, note).forEach(root::addView)
         setContentView(root)
     }
 
