@@ -143,7 +143,7 @@ class ScreenCaptureService : Service() {
                             } else if (validation.valid) {
                                 "Tahta adayı • ardışık doğrulama bekleniyor • ${result.recognized}/64"
                             } else {
-                                "Tahta adayı • ${result.recognized}/64 • ${validation.reason}"
+                                "Tahta adayı • ${result.recognized}/64 • Güveni düşük: ${result.uncertainSquares.joinToString()} • ${validation.reason}"
                             }
                         } else {
                             lastPlacement = null
