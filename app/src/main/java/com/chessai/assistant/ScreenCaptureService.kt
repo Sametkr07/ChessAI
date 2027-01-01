@@ -35,6 +35,8 @@ class ScreenCaptureService : Service() {
     @Volatile private var stockfishEngine: StockfishEngine? = null
     @Volatile private var analysisInProgress = false
     @Volatile private var lastAnalyzedFen: String? = null
+    private var lastGrid: ChessboardDetector.BoardGrid? = null
+    private var stableGridFrames = 0
     private var lastPlacement: String? = null
     private var stablePlacementFrames = 0
     @Volatile private var engineStatus = "Stockfish hazırlanıyor…"
@@ -43,7 +45,6 @@ class ScreenCaptureService : Service() {
         override fun run() {
             val now = System.currentTimeMillis()
             val elapsed = (now - captureStartedAt).coerceAtLeast(1L)
-            // Capture callbacks and this timer run on different threads.
             val frameCount = framesSinceUpdate.getAndSet(0)
             val fps = frameCount * 1000f / elapsed
             updateNotification("Canlı • %.1f FPS • %s".format(fps, boardStatus))
@@ -104,71 +105,29 @@ class ScreenCaptureService : Service() {
         captureHandler = Handler(captureThread!!.looper)
         imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 3)
         imageReader?.setOnImageAvailableListener({ reader ->
-            val frame = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+            val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
                 framesSinceUpdate.incrementAndGet()
                 val now = System.currentTimeMillis()
-                if (now - lastDetectionAt >= 3000L) {
+                if (now - lastDetectionAt >= DETECTION_INTERVAL_MS) {
                     lastDetectionAt = now
-                    val candidate = ChessboardDetector.detect(frame)
-                    boardStatus = if (candidate != null) {
-                        val recognizer = pieceRecognizer ?: PieceRecognizer(applicationContext).also { pieceRecognizer = it }
-                        val result = recognizer.recognize(frame, candidate)
-                        if (result != null) {
-                            val whiteAtBottom = getSharedPreferences("chess_settings", MODE_PRIVATE)
-                                .getBoolean("white_at_bottom", true)
-                            val normalizedPlacement = BoardOrientationNormalizer.normalize(result.placement, whiteAtBottom)
-                            val validation = if (normalizedPlacement != null) {
-                                BoardPositionValidator.validate(normalizedPlacement)
-                            } else BoardPositionValidator.Validation(false, "Tahta yönü veya taş yerleşimi geçersiz")
-                            stablePlacementFrames = if (validation.valid && normalizedPlacement == lastPlacement) stablePlacementFrames + 1 else if (validation.valid) 1 else 0
-                            lastPlacement = if (validation.valid) normalizedPlacement else null
-                            val stable = validation.valid && stablePlacementFrames >= 2
-                            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
-                                .putString("placement", normalizedPlacement)
-                                .putString("validation", validation.reason)
-                                .putBoolean("valid", validation.valid)
-                                .putBoolean("stable", stable)
-                                .putInt("recognized", result.recognized)
-                                .putFloat("confidence", result.meanConfidence)
-                                .putLong("updated_at", now)
-                                .apply()
-                            if (!stable) {
-                                getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
-                                    .remove("best_move")
-                                    .putString("move_status", "Tahta doğrulanıyor… eski hamle gösterilmiyor.")
-                                    .apply()
-                            }
-                            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
-                            if (stable) {
-                                normalizedPlacement?.let { requestPositionAnalysis(it) }
-                                "Tahta doğrulandı • sabit • ${result.recognized}/64 kare"
-                            } else if (validation.valid) {
-                                "Tahta adayı • ardışık doğrulama bekleniyor • ${result.recognized}/64"
-                            } else {
-                                "Tahta adayı • ${result.recognized}/64 • Güveni düşük: ${result.uncertainSquares.joinToString()} • ${validation.reason}"
-                            }
-                        } else {
-                            lastPlacement = null
-                            lastAnalyzedFen = null
-                            stablePlacementFrames = 0
-                            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
-                            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
-                            "Tahta bulundu • taş analizi bekleniyor"
-                        }
+                    val screenFrame = ScreenFrame.fromImage(image)
+                    val grid = ChessboardDetector.detect(screenFrame)
+                    boardStatus = if (grid != null) {
+                        processDetectedBoard(screenFrame, grid, now)
                     } else {
-                        lastPlacement = null
-                        lastAnalyzedFen = null
-                        stablePlacementFrames = 0
-                        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().clear().apply()
-                        sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
-                        "Satranç tahtası aranıyor"
+                        resetBoardState(now)
+                        "Satranç tahtası bulunamadı"
                     }
                 }
+            } catch (error: Exception) {
+                boardStatus = "Görüntü işleme hatası: ${error.javaClass.simpleName}"
+                clearDisplayedMove("Görüntü işleme güvenilir değil; eski hamle gösterilmiyor.")
             } finally {
-                frame.close()
+                image.close()
             }
         }, captureHandler)
+
         virtualDisplay = projection?.createVirtualDisplay(
             "ChessAI-LiveScreen", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
@@ -190,11 +149,144 @@ class ScreenCaptureService : Service() {
                 .putString("engine_status", engineStatus)
                 .putBoolean("engine_ready", testMove != null)
                 .apply()
-            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+            sendAnalysisUpdated()
             if (testMove == null) engine.close() else stockfishEngine = engine
         }, "StockfishStartup").start()
         handler.postDelayed(statsUpdater, 5000L)
         updateNotification("Canlı ekran akışı etkin • satranç tahtası aranıyor")
+    }
+
+    /**
+     * Geometry must be stable across two independent scans before the classifier
+     * is even invoked. This keeps board localization testable on its own and
+     * prevents uncertain geometry from contaminating all 64 square crops.
+     */
+    private fun processDetectedBoard(
+        frame: ScreenFrame,
+        grid: ChessboardDetector.BoardGrid,
+        now: Long
+    ): String {
+        val previousGrid = lastGrid
+        stableGridFrames = if (previousGrid != null && grid.isStableWith(previousGrid)) {
+            stableGridFrames + 1
+        } else {
+            1
+        }
+        lastGrid = grid
+
+        val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("grid_detected", true)
+            .putFloat("grid_confidence", grid.confidence)
+            .putString("grid_method", grid.method.name)
+            .putString("grid_x_lines", grid.xLines.joinToString(","))
+            .putString("grid_y_lines", grid.yLines.joinToString(","))
+            .putLong("updated_at", now)
+            .apply()
+
+        if (stableGridFrames < 2) {
+            lastPlacement = null
+            stablePlacementFrames = 0
+            lastAnalyzedFen = null
+            clearDisplayedMove("Tahta sınırları doğrulanıyor; eski hamle gösterilmiyor.")
+            prefs.edit().putBoolean("stable", false).putBoolean("valid", false).apply()
+            sendAnalysisUpdated()
+            return "8×8 tahta bulundu • sınırlar doğrulanıyor • %.0f%%".format(grid.confidence * 100f)
+        }
+
+        val recognizer = pieceRecognizer
+            ?: PieceRecognizer(applicationContext).also { pieceRecognizer = it }
+        val result = recognizer.recognize(frame, grid)
+        if (result == null) {
+            lastPlacement = null
+            stablePlacementFrames = 0
+            lastAnalyzedFen = null
+            clearDisplayedMove("Model çıktısı doğrulanamadı; hamle gösterilmiyor.")
+            prefs.edit().putBoolean("valid", false).putBoolean("stable", false).apply()
+            sendAnalysisUpdated()
+            return "Tahta doğrulandı • taş modeli çıktısı okunamadı"
+        }
+
+        val whiteAtBottom = getSharedPreferences("chess_settings", MODE_PRIVATE)
+            .getBoolean("white_at_bottom", true)
+        val normalizedPlacement = BoardOrientationNormalizer.normalize(result.placement, whiteAtBottom)
+        val validation = if (normalizedPlacement != null) {
+            BoardPositionValidator.validate(normalizedPlacement)
+        } else {
+            BoardPositionValidator.Validation(false, "Eksik veya belirsiz taş tanıma")
+        }
+
+        stablePlacementFrames = if (validation.valid && normalizedPlacement == lastPlacement) {
+            stablePlacementFrames + 1
+        } else if (validation.valid) {
+            1
+        } else {
+            0
+        }
+        lastPlacement = if (validation.valid) normalizedPlacement else null
+        val stable = validation.valid && stableGridFrames >= 2 && stablePlacementFrames >= 2
+
+        prefs.edit()
+            .putString("placement", normalizedPlacement)
+            .putString("validation", validation.reason)
+            .putBoolean("valid", validation.valid)
+            .putBoolean("stable", stable)
+            .putInt("recognized", result.recognized)
+            .putFloat("confidence", result.meanConfidence)
+            .putFloat("minimum_confidence", result.minimumConfidence)
+            .putLong("updated_at", now)
+            .apply()
+
+        if (!stable) {
+            clearDisplayedMove("Tahta/taş yerleşimi doğrulanıyor; eski hamle gösterilmiyor.")
+        }
+        sendAnalysisUpdated()
+
+        if (stable) {
+            normalizedPlacement?.let { requestPositionAnalysis(it) }
+            return "Tahta doğrulandı • ${result.recognized}/64 taş • ızgara %.0f%%".format(grid.confidence * 100f)
+        }
+        if (validation.valid) {
+            return "Tahta bulundu • ardışık konum doğrulaması bekleniyor • ${result.recognized}/64"
+        }
+        return "Tahta bulundu • ${result.recognized}/64 • Güveni düşük: ${result.uncertainSquares.joinToString()}"
+    }
+
+    private fun resetBoardState(now: Long) {
+        lastGrid = null
+        stableGridFrames = 0
+        lastPlacement = null
+        stablePlacementFrames = 0
+        lastAnalyzedFen = null
+        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+            .remove("placement")
+            .remove("validation")
+            .remove("best_move")
+            .remove("recognized")
+            .remove("confidence")
+            .remove("minimum_confidence")
+            .remove("grid_confidence")
+            .remove("grid_method")
+            .remove("grid_x_lines")
+            .remove("grid_y_lines")
+            .putBoolean("grid_detected", false)
+            .putBoolean("valid", false)
+            .putBoolean("stable", false)
+            .putLong("updated_at", now)
+            .putString("move_status", "Tahta aranıyor; geçerli konum bulunamadı.")
+            .apply()
+        sendAnalysisUpdated()
+    }
+
+    private fun clearDisplayedMove(status: String) {
+        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+            .remove("best_move")
+            .putString("move_status", status)
+            .apply()
+    }
+
+    private fun sendAnalysisUpdated() {
+        sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
     }
 
     private fun requestPositionAnalysis(placement: String) {
@@ -205,7 +297,7 @@ class ScreenCaptureService : Service() {
         if (fen == null) {
             prefs.edit().remove("best_move")
                 .putString("move_status", "Geçerli tam FEN için oyun bilgilerini gir veya düzelt.").apply()
-            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+            sendAnalysisUpdated()
             return
         }
         if (fen == lastAnalyzedFen || analysisInProgress) return
@@ -216,8 +308,9 @@ class ScreenCaptureService : Service() {
         }
         analysisInProgress = true
         lastAnalyzedFen = fen
-        prefs.edit().remove("best_move").putString("move_status", "Konum Stockfish tarafından analiz ediliyor…").apply()
-        sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+        prefs.edit().remove("best_move")
+            .putString("move_status", "Konum Stockfish tarafından analiz ediliyor…").apply()
+        sendAnalysisUpdated()
         Thread({
             try {
                 val move = engine.analyze(fen, 12)
@@ -241,7 +334,7 @@ class ScreenCaptureService : Service() {
                 prefs.edit().remove("best_move").putString("move_status", "Analiz sırasında hata oluştu.").apply()
             } finally {
                 analysisInProgress = false
-                sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+                sendAnalysisUpdated()
             }
         }, "StockfishPositionAnalysis").start()
     }
@@ -291,6 +384,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "capture_result_data"
         const val ACTION_STOP = "com.chessai.assistant.STOP_CAPTURE"
         const val ACTION_ANALYSIS_UPDATED = "com.chessai.assistant.ANALYSIS_UPDATED"
+        private const val DETECTION_INTERVAL_MS = 1500L
         private const val CHANNEL_ID = "chess_capture"
         private const val NOTIFICATION_ID = 1002
     }
