@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.pm.ServiceInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -31,21 +33,36 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        showOverlay()
-        val filter = IntentFilter(ScreenCaptureService.ACTION_ANALYSIS_UPDATED)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(analysisReceiver, filter, RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(analysisReceiver, filter)
-        registered = true
-        refreshAnalysis()
+        try {
+            createNotificationChannel()
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, buildNotification())
+            }
+            if (!Settings.canDrawOverlays(this)) throw SecurityException("Yüzen pencere izni kapalı.")
+            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+            showOverlay()
+            val filter = IntentFilter(ScreenCaptureService.ACTION_ANALYSIS_UPDATED)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(analysisReceiver, filter, RECEIVER_NOT_EXPORTED)
+            else @Suppress("DEPRECATION") registerReceiver(analysisReceiver, filter)
+            registered = true
+            refreshAnalysis()
+        } catch (error: Exception) {
+            reportOverlayError(error)
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (overlayView == null) showOverlay()
-        refreshAnalysis()
-        return START_STICKY
+        try {
+            if (overlayView == null) showOverlay()
+            refreshAnalysis()
+        } catch (error: Exception) {
+            reportOverlayError(error)
+            stopSelf()
+        }
+        return START_NOT_STICKY
     }
 
     private fun showOverlay() {
@@ -113,7 +130,8 @@ class OverlayService : Service() {
                 return false
             }
         })
-        try { windowManager.addView(panel, params); overlayView = panel } catch (_: Exception) { stopSelf() }
+        windowManager.addView(panel, params)
+        overlayView = panel
     }
 
     private fun refreshAnalysis() {
@@ -151,6 +169,16 @@ class OverlayService : Service() {
             else ->
                 "$gridLine\nTaş tanıma • $recognized/64 • %.0f%%\n$validation\n$engineStatus\n$moveLine".format(confidence * 100f)
         }
+    }
+
+    private fun reportOverlayError(error: Exception) {
+        val reason = error.javaClass.simpleName + ": " + (error.message ?: "Ayrıntı yok")
+        getSharedPreferences("chess_analysis", MODE_PRIVATE).edit().putString("overlay_error", reason).apply()
+        try {
+            getSystemService(NotificationManager::class.java).notify(
+                NOTIFICATION_ID, buildNotification("Yüzen pencere açılamadı: $reason")
+            )
+        } catch (_: Exception) { }
     }
 
     private fun createNotificationChannel() {
