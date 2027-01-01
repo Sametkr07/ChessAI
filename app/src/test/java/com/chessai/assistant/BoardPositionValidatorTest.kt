@@ -40,4 +40,8 @@ class BoardPositionValidatorTest {
     @Test fun rejectsTooManyPawns() {
         assertFalse(BoardPositionValidator.validate("4k3/8/8/8/8/P7/PPPPPPPP/4K3").valid)
     }
+
+    @Test fun rejectsAdjacentKings() {
+        assertFalse(BoardPositionValidator.validate("8/8/8/8/8/8/4k3/4K3").valid)
+    }
 }
