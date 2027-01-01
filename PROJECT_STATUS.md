@@ -92,10 +92,12 @@ No representative real-screen image fixture is currently committed, so detector 
 
 - Repository: https://github.com/Sametkr07/ChessAI
 - Branch: `main`
-- Latest checked commit: `b1a69ddd68325aa16ed0a5d23f863c792aee2bb9` (`Make main screen scrollable on small devices`).
-- Run #113: https://github.com/Sametkr07/ChessAI/actions/runs/53189459517 — passed on 2027-01-01; unit tests, debug APK build and artifact upload all succeeded.
-- Run #112: https://github.com/Sametkr07/ChessAI/actions/runs/53189448539 — passed on 2027-01-01; documentation/status refresh validated by the same test/build pipeline.
-- Runs #113 and #112 are completed, not pending. Earlier failures are not the latest repository state; the newest runs are green.
+- Latest checked commit: `72e30d920f0507d6eee91894214fdf7442d3578d` (`Improve chessboard boundary search precision`).
+- Run #124: https://github.com/Sametkr07/ChessAI/actions/runs/53203822899 — completed successfully on 2027-01-01; unit tests, persistent signing-key preparation, signed Release APK build and artifact upload all succeeded.
+- Run #123: https://github.com/Sametkr07/ChessAI/actions/runs/53200635369 — completed successfully on 2027-01-01; unit tests, signed Release APK build and artifact upload all succeeded.
+- These are completed successful runs, not pending runs. CI success proves compilation and current automated tests, not real-screen recognition accuracy or device lifecycle reliability.
+- The current test source tree contains orientation, board-position structure, FEN builder and FEN metadata tests. There is still no `ChessboardDetectorTest.kt` or committed representative image fixture; detector precision is therefore not demonstrated by automated detector tests.
+
 
 ## Licenses
 
