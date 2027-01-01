@@ -67,6 +67,20 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: gradle --no-daemon connectedDebugAndroidTest
 
+      - name: Run overlay lifecycle tests on Android 17 QPR2 emulator (16 KB pages)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 37.2
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 4096M
+          heap-size: 1024M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: gradle --no-daemon connectedDebugAndroidTest
+
       - name: Prepare persistent Android signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
