@@ -69,7 +69,7 @@ class PieceRecognizer(context: Context) : AutoCloseable {
                     var best = 0
                     for (j in 1 until 13) if (scores[j] > scores[best]) best = j
                     val confidence = scores[best]
-                    val piece = if (confidence >= 0.42f) labels[best] else '?'
+                    val piece = if (confidence >= 0.72f) labels[best] else '?'
                     rows[i / 8][i % 8] = piece
                     if (piece != '?') {
                         recognized++
