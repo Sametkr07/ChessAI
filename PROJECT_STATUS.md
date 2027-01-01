@@ -1,36 +1,32 @@
 # Chess AI Assistant — Project Status
 
 ## Current stage
-Stage 3: Continuous user-authorized screen capture; next is Stage 4 board recognition.
+Stage 4: First-pass chessboard-region candidate detection; requires device validation.
 
 ## Product scope
 - Android app built phone-first with Acode and GitHub Actions.
 - Intended for training and analysis of the user's own games, not hidden assistance in competitive online matches.
 - User-authorized MediaProjection only; capture is visible through Android's persistent notification.
-- No screen frames are saved or transmitted.
+- Screen frames are processed locally and are not saved or transmitted.
 
-## Stage 1
-- [x] Project builds, installs, and launches.
+## Completed stages
+- [x] Stage 1: project builds, installs, and launches.
+- [x] Stage 2: user-verified movable floating control overlay.
+- [x] Stage 3: user-authorized continuous screen capture and persistent notification verified on device.
 
-## Stage 2
-- [x] Overlay permission flow and foreground service.
-- [x] Floating control appears over another app, can be moved and closed (user verified).
-
-## Stage 3
-- [x] MediaProjection consent flow.
-- [x] Dedicated mediaProjection foreground service.
-- [x] ImageReader continuously consumes live screen frames and promptly releases buffers.
-- [x] Persistent notification reports live capture FPS.
-- [ ] User verifies continuous capture notification and stop control on device.
-
-## Stage 4
-- [ ] Detect chessboard region.
-- [ ] Recognize piece positions and side to move.
-- [ ] Validate position stability across consecutive frames.
+## Stage 4 — Board detection
+- [x] Add a first-pass alternating-square pattern scanner.
+- [x] Run candidate scan periodically on captured frames using a background handler thread.
+- [ ] Validate candidate detection on a real chessboard screen.
+- [ ] Improve board bounds and orientation detection.
+- [ ] Recognize piece type and color.
+- [ ] Validate stable positions across consecutive frames.
 - [ ] Generate and validate FEN.
 
+The current detector only proposes a possible board rectangle. It does not recognize pieces and does not generate FEN. Candidate confidence is experimental and must be checked on-device.
+
 ## Stage 5
-- [ ] Integrate Stockfish and analysis.
+- [ ] Integrate Stockfish after board and FEN validation.
 
 ## Build configuration
 - Android Gradle Plugin: 8.7.3
