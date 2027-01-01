@@ -12,8 +12,8 @@ Stage 1: Android base project and APK build pipeline.
 - Chess engine planned: Stockfish.
 
 ## Stage 1 acceptance checklist
-- [ ] Project files extracted and opened in Acode.
-- [ ] Project uploaded to GitHub repository.
+- [x] Project files extracted and opened in Acode.
+- [x] Project uploaded to GitHub repository.
 - [ ] GitHub Actions build completed successfully.
 - [ ] Debug APK downloaded and installed on Android.
 - [ ] App launches and displays the Stage 1 success screen.
