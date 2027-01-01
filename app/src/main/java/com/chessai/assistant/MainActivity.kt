@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -90,6 +91,35 @@ class MainActivity : Activity() {
             textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(8, 8, 8, 18)
         }
+        val metadataLabel = TextView(this).apply {
+            text = "FEN oyun bilgisi (hamle sırası, rok, geçerken alma, sayaçlar)"
+            textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 4)
+        }
+        val metadataInput = EditText(this).apply {
+            setSingleLine(true)
+            hint = "w KQkq - 0 1"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setText(preferences.getString("fen_metadata", ""))
+            textSize = 15f
+        }
+        val saveMetadata = Button(this).apply {
+            text = "FEN BİLGİLERİNİ KAYDET"
+            setOnClickListener {
+                val metadata = metadataInput.text.toString().trim()
+                val parts = metadata.split(Regex("\\s+"))
+                if (parts.size != 5 || (parts[0] != "w" && parts[0] != "b")) {
+                    status.text = "Beş alan gir: w KQkq - 0 1. Bilgileri mevcut oyuna göre yaz."
+                } else {
+                    preferences.edit().putString("fen_metadata", metadata).apply()
+                    getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                        .remove("best_move").putString("move_status", "Yeni FEN bilgileri kaydedildi; tahta taraması bekleniyor.").apply()
+                    status.text = "FEN bilgileri kaydedildi. Doğru hamle sırası ve rok haklarını girdiğinden emin ol."
+                    sendBroadcast(Intent(ScreenCaptureService.ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+                }
+            }
+        }
         val orientationButton = Button(this).apply {
             text = if (getSharedPreferences("chess_settings", MODE_PRIVATE).getBoolean("white_at_bottom", true))
                 "TAHTA YÖNÜ: BEYAZ ALTTA" else "TAHTA YÖNÜ: SİYAH ALTTA"
@@ -121,7 +151,7 @@ class MainActivity : Activity() {
             textSize = 13f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
             setPadding(8, 16, 8, 0)
         }
-        listOf(logo, title, version, heading, orientationLabel, orientationGroup, status, overlayButton, captureButton, stopButton, note).forEach(root::addView)
+        listOf(logo, title, version, heading, orientationLabel, orientationGroup, metadataLabel, metadataInput, saveMetadata, status, overlayButton, captureButton, stopButton, note).forEach(root::addView)
         setContentView(root)
     }
 
