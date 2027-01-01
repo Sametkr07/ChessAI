@@ -13,6 +13,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.util.DisplayMetrics
@@ -23,15 +24,18 @@ class ScreenCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
     private var framesSinceUpdate = 0
-    private var totalFrames = 0L
     private var captureStartedAt = 0L
+    @Volatile private var boardStatus = "Satranç tahtası aranıyor…"
+    private var lastDetectionAt = 0L
 
     private val statsUpdater = object : Runnable {
         override fun run() {
             val elapsed = (System.currentTimeMillis() - captureStartedAt).coerceAtLeast(1L)
             val fps = framesSinceUpdate * 1000f / elapsed
-            updateNotification("Canlı ekran akışı etkin • %.1f FPS".format(fps))
+            updateNotification("Canlı • %.1f FPS • %s".format(fps, boardStatus))
             framesSinceUpdate = 0
             captureStartedAt = System.currentTimeMillis()
             handler.postDelayed(this, 5000L)
@@ -52,7 +56,6 @@ class ScreenCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -64,25 +67,15 @@ class ScreenCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-
         try {
-            val notification = buildNotification("Ekran akışı başlatılıyor…")
+            val initial = buildNotification("Ekran akışı başlatılıyor…")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-
+                startForeground(NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else startForeground(NOTIFICATION_ID, initial)
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
             projection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopSelf()
-                }
+                override fun onStop() { stopSelf() }
             }, handler)
             startCapture()
         } catch (_: Exception) {
@@ -95,79 +88,70 @@ class ScreenCaptureService : Service() {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-
         val width = metrics.widthPixels.coerceAtLeast(1)
         val height = metrics.heightPixels.coerceAtLeast(1)
-        val density = metrics.densityDpi
-
+        captureThread = HandlerThread("ChessFrameProcessor").also { it.start() }
+        captureHandler = Handler(captureThread!!.looper)
         imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 3)
         imageReader?.setOnImageAvailableListener({ reader ->
-            val image = reader.acquireLatestImage()
-            if (image != null) {
-                // Frames are consumed continuously; image buffers are always released promptly.
-                totalFrames++
+            val frame = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+            try {
                 framesSinceUpdate++
-                image.close()
+                val now = System.currentTimeMillis()
+                if (now - lastDetectionAt >= 1500L) {
+                    lastDetectionAt = now
+                    val candidate = ChessboardDetector.detect(frame)
+                    boardStatus = if (candidate != null) {
+                        "Tahta adayı bulundu (" + (candidate.confidence * 100).toInt() + "%)"
+                    } else "Satranç tahtası aranıyor"
+                }
+            } finally {
+                frame.close()
             }
-        }, handler)
-
+        }, captureHandler)
         virtualDisplay = projection?.createVirtualDisplay(
-            "ChessAI-LiveScreen",
-            width,
-            height,
-            density,
+            "ChessAI-LiveScreen", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface,
-            null,
-            handler
+            imageReader?.surface, null, captureHandler
         )
-
         if (virtualDisplay == null) {
             stopSelf()
             return
         }
-
         captureStartedAt = System.currentTimeMillis()
         handler.postDelayed(statsUpdater, 5000L)
-        updateNotification("Canlı ekran akışı etkin • kareler alınıyor")
+        updateNotification("Canlı ekran akışı etkin • satranç tahtası aranıyor")
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Chess screen capture",
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "Chess screen capture", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     private fun buildNotification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            Notification.Builder(this, CHANNEL_ID)
-        else
-            Notification.Builder(this)
-
-        return builder
-            .setContentTitle("Chess AI Assistant")
-            .setContentText(message)
-            .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setOngoing(true)
-            .build()
+            Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        return builder.setContentTitle("Chess AI Assistant")
+            .setContentText(message).setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true).build()
     }
 
     private fun updateNotification(message: String) {
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, buildNotification(message))
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(statsUpdater)
         virtualDisplay?.release()
         virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
+        captureThread?.quitSafely()
+        captureThread = null
+        captureHandler = null
         projection?.stop()
         projection = null
         super.onDestroy()
