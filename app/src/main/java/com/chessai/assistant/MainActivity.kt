@@ -2,7 +2,9 @@ package com.chessai.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
@@ -65,9 +67,9 @@ class MainActivity : Activity() {
 
     private fun registerOverlayStateReceiver() {
         if (overlayStateReceiverRegistered) return
-        val filter = android.content.IntentFilter(OverlayService.ACTION_STATE_CHANGED)
+        val filter = IntentFilter(OverlayService.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(overlayStateReceiver, filter, RECEIVER_NOT_EXPORTED)
+            registerReceiver(overlayStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(overlayStateReceiver, filter)
