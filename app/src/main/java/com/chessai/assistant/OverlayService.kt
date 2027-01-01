@@ -253,7 +253,11 @@ class OverlayService : Service() {
     }
 
     private fun failStartup(error: Exception, startId: Int) {
-        Log.e(TAG, "Overlay startup failed", error)
+        Log.e(
+            TAG,
+            "Overlay startup failed (sdk=${Build.VERSION.SDK_INT}, targetSdk=${applicationInfo.targetSdkVersion}, manufacturer=${Build.MANUFACTURER}, device=${Build.DEVICE})",
+            error
+        )
         publishFailure(error)
         cleanupWindow()
         if (foregroundStarted) {
@@ -273,6 +277,10 @@ class OverlayService : Service() {
             .putString(KEY_OVERLAY_STATE, STATE_FAILED)
             .putString(KEY_OVERLAY_ERROR, reason)
             .putString(KEY_OVERLAY_STACKTRACE, stack.take(MAX_STACKTRACE_LENGTH))
+            .putString(
+                KEY_OVERLAY_DIAGNOSTICS,
+                "sdk=${Build.VERSION.SDK_INT}; targetSdk=${applicationInfo.targetSdkVersion}; manufacturer=${Build.MANUFACTURER}; device=${Build.DEVICE}"
+            )
             .putBoolean(KEY_OVERLAY_ATTACHED, false)
             .apply()
         sendStateBroadcast(STATE_FAILED, reason)
@@ -385,6 +393,7 @@ class OverlayService : Service() {
         const val KEY_OVERLAY_STATE = "overlay_state"
         const val KEY_OVERLAY_ERROR = "overlay_error"
         const val KEY_OVERLAY_STACKTRACE = "overlay_error_stacktrace"
+        const val KEY_OVERLAY_DIAGNOSTICS = "overlay_diagnostics"
         const val KEY_OVERLAY_ATTACHED = "overlay_attached"
 
         const val STATE_STARTING = "starting"
