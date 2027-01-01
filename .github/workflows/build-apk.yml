@@ -2,7 +2,7 @@ name: Build Chess AI Assistant APK
 
 # New commits supersede older validation runs for the same pull request/branch.
 concurrency:
-  group: chessai-ci-${{ github.event.pull_request.number || github.ref }}
+  group: chessai-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 on:
