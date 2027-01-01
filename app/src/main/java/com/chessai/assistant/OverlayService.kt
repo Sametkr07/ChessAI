@@ -124,9 +124,13 @@ class OverlayService : Service() {
         val valid = prefs.getBoolean("valid", false)
         val stable = prefs.getBoolean("stable", false)
         val validation = prefs.getString("validation", "Kontrol ediliyor") ?: "Kontrol ediliyor"
-        analysisText?.text = if (placement == null) "Tahta ve taşlar bekleniyor…"
-        else if (valid) "Tahta doğrulandı • $recognized/64 • %.0f%%\n%s".format(confidence * 100f, placement)
-        else "Tahta adayı • $recognized/64 • %.0f%%\n$validation".format(confidence * 100f)
+        val engineStatus = prefs.getString("engine_status", "Stockfish hazırlanıyor…") ?: "Stockfish hazırlanıyor…"
+        analysisText?.text = when {
+            placement == null -> "$engineStatus\\nTahta ve taşlar bekleniyor…"
+            valid && stable -> "TAHTA SABİT • $recognized/64 • %.0f%%\\n$placement\\n$engineStatus\\nTam FEN ve hamle sırası bekleniyor".format(confidence * 100f)
+            valid -> "Tahta adayı • ardışık kare bekleniyor • $recognized/64\\n$engineStatus"
+            else -> "Tahta adayı • $recognized/64 • %.0f%%\\n$validation\\n$engineStatus".format(confidence * 100f)
+        }
     }
 
     private fun createNotificationChannel() {
