@@ -90,6 +90,17 @@ class MainActivity : Activity() {
             textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(8, 8, 8, 18)
         }
+        val orientationButton = Button(this).apply {
+            text = if (getSharedPreferences("chess_analysis", MODE_PRIVATE).getBoolean("white_at_bottom", true))
+                "TAHTA YÖNÜ: BEYAZ ALTTA" else "TAHTA YÖNÜ: SİYAH ALTTA"
+            setOnClickListener {
+                val prefs = getSharedPreferences("chess_analysis", MODE_PRIVATE)
+                val next = !prefs.getBoolean("white_at_bottom", true)
+                prefs.edit().putBoolean("white_at_bottom", next).apply()
+                text = if (next) "TAHTA YÖNÜ: BEYAZ ALTTA" else "TAHTA YÖNÜ: SİYAH ALTTA"
+                status.text = "Tahta yönü kaydedildi. Canlı taramayı yeniden başlat."
+            }
+        }
         val overlayButton = Button(this).apply {
             text = "YÜZEN PENCEREYİ BAŞLAT"
             setOnClickListener { startOverlay() }
