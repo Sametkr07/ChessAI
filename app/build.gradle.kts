@@ -18,16 +18,15 @@ android {
 
     signingConfigs {
         create("release") {
-            val keystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
-            val keystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
-            val keyAliasValue = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
-            val keyPasswordValue = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull ?: keystorePassword
-            if (keystorePath != null && keystorePassword != null && keyAliasValue != null && keyPasswordValue != null) {
-                storeFile = file(keystorePath)
-                storePassword = keystorePassword
-                keyAlias = keyAliasValue
-                keyPassword = keyPasswordValue
-            }
+            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+                ?: error("ANDROID_KEYSTORE_PATH is not set for release signing")
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                ?: error("ANDROID_KEYSTORE_PASSWORD is not set for release signing")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                ?: error("ANDROID_KEY_ALIAS is not set for release signing")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                ?: storePassword
         }
     }
     buildTypes {
