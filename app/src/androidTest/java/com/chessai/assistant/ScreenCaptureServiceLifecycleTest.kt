@@ -75,18 +75,16 @@ class ScreenCaptureServiceLifecycleTest {
                     PackageManager.PERMISSION_GRANTED
             )
         }
+        // Grant PROJECT_MEDIA before MainActivity launches the SystemUI consent
+        // activity. AOSP then returns a real projection token immediately in this
+        // isolated emulator test. The separate cancellation test exercises the dialog.
+        runShell("appops set ${context.packageName} PROJECT_MEDIA allow")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val captureButton = findButton(activity.window.decorView, "CANLI TARAMAYI BAŞLAT")
                     ?: throw AssertionError("Live capture button was not found in MainActivity")
                 assertTrue("Live capture button did not dispatch its click listener", captureButton.performClick())
             }
-
-            // Grant PROJECT_MEDIA only inside the emulator test. AOSP's
-            // MediaProjection permission activity then returns a real projection token
-            // without making this integration test depend on SystemUI button text.
-            runShell("appops set ${context.packageName} PROJECT_MEDIA allow")
-            SystemClock.sleep(250L)
 
             val reachedRunning = awaitState(ScreenCaptureService.STATE_RUNNING, 20_000L)
             val captureState = preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null)
