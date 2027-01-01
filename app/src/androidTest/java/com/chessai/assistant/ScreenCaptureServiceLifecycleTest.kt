@@ -13,7 +13,6 @@ import android.widget.Button
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.After
@@ -146,14 +145,16 @@ class ScreenCaptureServiceLifecycleTest {
                 assertTrue("Live capture button did not dispatch its click listener", captureButton.performClick())
             }
 
-            val systemUiShown = device.wait(
-                Until.hasObject(By.pkg("com.android.systemui")),
-                15_000L
-            )
+            val deadline = SystemClock.uptimeMillis() + 15_000L
+            var activePackage = device.currentPackageName
+            while (SystemClock.uptimeMillis() < deadline && activePackage != "com.android.systemui") {
+                SystemClock.sleep(200L)
+                activePackage = device.currentPackageName
+            }
             assertTrue(
                 "Screen capture consent should be presented by SystemUI before permission is granted; " +
-                    "activePackage=${device.currentPackageName}",
-                systemUiShown
+                    "activePackage=$activePackage; UI=${dumpWindowHierarchy(device)}",
+                activePackage == "com.android.systemui"
             )
             device.pressBack()
 
@@ -224,6 +225,16 @@ class ScreenCaptureServiceLifecycleTest {
             scenario.onActivity { activity ->
                 assertFalse("Stopping an inactive service must not finish MainActivity", activity.isFinishing)
             }
+        }
+    }
+
+    private fun dumpWindowHierarchy(device: UiDevice): String {
+        val file = java.io.File(context.cacheDir, "media-projection-consent.xml")
+        return try {
+            device.dumpWindowHierarchy(file)
+            if (file.exists()) file.readText().takeLast(12_000) else "UI hierarchy unavailable"
+        } catch (error: Exception) {
+            "UI hierarchy dump failed: ${error.javaClass.simpleName}: ${error.message}"
         }
     }
 
