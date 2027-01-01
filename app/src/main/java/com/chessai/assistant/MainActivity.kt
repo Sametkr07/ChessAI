@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -120,17 +121,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        val orientationButton = Button(this).apply {
-            text = if (getSharedPreferences("chess_settings", MODE_PRIVATE).getBoolean("white_at_bottom", true))
-                "TAHTA YÖNÜ: BEYAZ ALTTA" else "TAHTA YÖNÜ: SİYAH ALTTA"
-            setOnClickListener {
-                val prefs = getSharedPreferences("chess_settings", MODE_PRIVATE)
-                val next = !prefs.getBoolean("white_at_bottom", true)
-                prefs.edit().putBoolean("white_at_bottom", next).apply()
-                text = if (next) "TAHTA YÖNÜ: BEYAZ ALTTA" else "TAHTA YÖNÜ: SİYAH ALTTA"
-                status.text = "Tahta yönü kaydedildi. Canlı taramayı yeniden başlat."
-            }
-        }
         val overlayButton = Button(this).apply {
             text = "YÜZEN PENCEREYİ BAŞLAT"
             setOnClickListener { startOverlay() }
@@ -152,7 +142,11 @@ class MainActivity : Activity() {
             setPadding(8, 16, 8, 0)
         }
         listOf(logo, title, version, heading, orientationLabel, orientationGroup, metadataLabel, metadataInput, saveMetadata, status, overlayButton, captureButton, stopButton, note).forEach(root::addView)
-        setContentView(root)
+        val scrollView = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
+        setContentView(scrollView)
     }
 
     private fun startOverlay() {
