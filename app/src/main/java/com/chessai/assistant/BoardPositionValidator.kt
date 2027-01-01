@@ -11,8 +11,6 @@ object BoardPositionValidator {
         var blackKings = 0
         var whitePawns = 0
         var blackPawns = 0
-        var whitePieces = 0
-        var blackPieces = 0
         var whiteKingSquare: Pair<Int, Int>? = null
         var blackKingSquare: Pair<Int, Int>? = null
 
@@ -27,14 +25,14 @@ object BoardPositionValidator {
                         files += symbol.digitToInt()
                         previousWasDigit = true
                     }
-                    symbol == 'K' -> { whiteKings++; whitePieces++; whiteKingSquare = rankIndex to files; files++; previousWasDigit = false }
-                    symbol == 'k' -> { blackKings++; blackPieces++; blackKingSquare = rankIndex to files; files++; previousWasDigit = false }
+                    symbol == 'K' -> { whiteKings++; whiteKingSquare = rankIndex to files; files++; previousWasDigit = false }
+                    symbol == 'k' -> { blackKings++; blackKingSquare = rankIndex to files; files++; previousWasDigit = false }
                     symbol in "QRBNP" -> {
-                        whitePieces++; if (symbol == 'P') whitePawns++
+                        if (symbol == 'P') whitePawns++
                         files++; previousWasDigit = false
                     }
                     symbol in "qrbnp" -> {
-                        blackPieces++; if (symbol == 'p') blackPawns++
+                        if (symbol == 'p') blackPawns++
                         files++; previousWasDigit = false
                     }
                     else -> return Validation(false, "Geçersiz taş sembolü")
@@ -55,7 +53,6 @@ object BoardPositionValidator {
             kotlin.math.abs(whiteKing.second - blackKing.second) <= 1) {
             return Validation(false, "Şahlar bitişik karelerde bulunamaz")
         }
-        if (whitePieces > 16 || blackPieces > 16) return Validation(false, "Bir renkte on altıdan fazla taş olamaz")
         return Validation(true, "Taş yerleşimi yapısal olarak geçerli")
     }
 }
