@@ -97,34 +97,3 @@ class PieceRecognizer(context: Context) : AutoCloseable {
     override fun close() { session.close() }
 }
 
-
-/** Validates the classifier's 8x8 placement before it can be passed to a chess engine. */
-object BoardPositionValidator {
-    data class Validation(val valid: Boolean, val reason: String)
-
-    fun validate(placement: String): Validation {
-        val ranks = placement.split('/')
-        if (ranks.size != 8) return Validation(false, "8 sıra bulunamadı")
-        var whiteKings = 0
-        var blackKings = 0
-        for ((rankIndex, rank) in ranks.withIndex()) {
-            var files = 0
-            for (symbol in rank) {
-                when {
-                    symbol in '1'..'8' -> files += symbol.digitToInt()
-                    symbol == 'K' -> { whiteKings++; files++ }
-                    symbol == 'k' -> { blackKings++; files++ }
-                    symbol in "QRBNPqrbnp" -> files++
-                    else -> return Validation(false, "Bilinmeyen taş işareti var (sıra ${8-rankIndex})")
-                }
-                if (files > 8) return Validation(false, "Bir sırada 8 kareden fazla")
-            }
-            if (files != 8) return Validation(false, "Bir sıra 8 kare etmiyor")
-            if ((rankIndex == 0 || rankIndex == 7) && ('P' in rank || 'p' in rank)) {
-                return Validation(false, "Piyon ilk veya son sırada olamaz")
-            }
-        }
-        if (whiteKings != 1 || blackKings != 1) return Validation(false, "İki şah kesin olarak tanınmadı")
-        return Validation(true, "Tahta yerleşimi doğrulandı")
-    }
-}
