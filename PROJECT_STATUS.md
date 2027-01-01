@@ -1,7 +1,7 @@
 # Chess AI Assistant — Project Status
 
 ## Current stage
-Stage 4: First-pass chessboard-region candidate detection; requires device validation.
+Stage 4: Tuned first-pass chessboard-region candidate detection; requires device validation.
 
 ## Product scope
 - Android app built phone-first with Acode and GitHub Actions.
