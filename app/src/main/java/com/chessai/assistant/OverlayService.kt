@@ -78,7 +78,7 @@ class OverlayService : Service() {
             y = dp(120)
         }
 
-        panel.setOnTouchListener(object : View.OnTouchListener {
+        label.setOnTouchListener(object : View.OnTouchListener {
             private var startX = 0
             private var startY = 0
             private var touchX = 0f
