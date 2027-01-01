@@ -120,6 +120,9 @@ object BoardPositionValidator {
                 if (files > 8) return Validation(false, "Bir sırada 8 kareden fazla")
             }
             if (files != 8) return Validation(false, "Bir sıra 8 kare etmiyor")
+            if ((rankIndex == 0 || rankIndex == 7) && ('P' in rank || 'p' in rank)) {
+                return Validation(false, "Piyon ilk veya son sırada olamaz")
+            }
         }
         if (whiteKings != 1 || blackKings != 1) return Validation(false, "İki şah kesin olarak tanınmadı")
         return Validation(true, "Tahta yerleşimi doğrulandı")
