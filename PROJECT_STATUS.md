@@ -2,7 +2,7 @@
 
 ## Current stage
 
-Stage 5: experimental board recognition, user-supplied FEN metadata and Stockfish 19 analysis are connected in the app. Automated build/tests pass on the last confirmed CI run, but real-device recognition and end-to-end accuracy remain unverified.
+Stage 5 implementation is connected experimentally: board proposal, per-square recognition, user-supplied FEN metadata and Stockfish 19 analysis. The latest confirmed CI run is #113 (2027-01-01): unit tests, debug APK build and artifact upload passed. Real-device recognition and end-to-end accuracy remain unverified.
 
 ## Product scope and privacy
 
@@ -65,7 +65,7 @@ A single image cannot reveal side to move, castling history, en-passant history 
 - [x] User-authorized MediaProjection flow and foreground notification.
 - [ ] Test projection stop/revocation, screen rotation/resolution changes and service restart on device.
 - [ ] Verify all threads, sessions, Image objects and engine processes close correctly under repeated start/stop.
-- [ ] Add scrolling to the main screen and remove unused duplicate orientation controls.
+- [x] Add scrolling to the main screen (verified in `MainActivity.kt`; one orientation control group is used).
 - [ ] Test small screens, accessibility, panel positioning and long-running capture.
 - [ ] Perform a 10–30 minute stability, CPU and battery test.
 
@@ -92,10 +92,10 @@ No representative real-screen image fixture is currently committed, so detector 
 
 - Repository: https://github.com/Sametkr07/ChessAI
 - Branch: `main`
-- Last verified pre-handoff commit: `25cbfb4fe3ea2454b06f82885988b74e4ab5f332`
-- Run #108: https://github.com/Sametkr07/ChessAI/actions/runs/53188548057
-- Run #108 passed unit tests, debug APK build and artifact upload.
-- Subsequent changes for metadata-stale-result protection and timeout process isolation are being validated by their own Actions runs; update this section only after those runs complete.
+- Latest checked commit: `b1a69ddd68325aa16ed0a5d23f863c792aee2bb9` (`Make main screen scrollable on small devices`).
+- Run #113: https://github.com/Sametkr07/ChessAI/actions/runs/53189459517 — passed on 2027-01-01; unit tests, debug APK build and artifact upload all succeeded.
+- Run #112: https://github.com/Sametkr07/ChessAI/actions/runs/53189448539 — passed on 2027-01-01; documentation/status refresh validated by the same test/build pipeline.
+- Runs #113 and #112 are completed, not pending. Earlier failures are not the latest repository state; the newest runs are green.
 
 ## Licenses
 
