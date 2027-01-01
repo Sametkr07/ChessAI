@@ -4,6 +4,9 @@ import android.content.Intent
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
 import android.provider.Settings
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,12 +43,7 @@ class OverlayServiceLifecycleTest {
             repeat(10) { cycle ->
                 scenario.onActivity { activity ->
                     assertFalse("Activity was already finishing before cycle $cycle", activity.isFinishing)
-                    val startIntent = Intent(activity, OverlayService::class.java)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        activity.startForegroundService(startIntent)
-                    } else {
-                        activity.startService(startIntent)
-                    }
+                    clickStartOverlay(activity)
                 }
 
                 assertTrue(
@@ -62,14 +60,7 @@ class OverlayServiceLifecycleTest {
                 )
 
                 // A second start request while running must not add a second window.
-                scenario.onActivity { activity ->
-                    val startIntent = Intent(activity, OverlayService::class.java)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        activity.startForegroundService(startIntent)
-                    } else {
-                        activity.startService(startIntent)
-                    }
-                }
+                scenario.onActivity { activity -> clickStartOverlay(activity) }
                 assertTrue("Repeated start changed the service state on cycle $cycle",
                     awaitState(OverlayService.STATE_RUNNING))
 
@@ -194,6 +185,22 @@ class OverlayServiceLifecycleTest {
             assertTrue("Overlay service should stop cleanly after background test",
                 awaitState(OverlayService.STATE_STOPPED))
         }
+    }
+
+    private fun clickStartOverlay(activity: MainActivity) {
+        val button = findStartButton(activity.window.decorView)
+            ?: throw AssertionError("YÜZEN PENCEREYİ BAŞLAT button was not found")
+        button.performClick()
+    }
+
+    private fun findStartButton(view: View): Button? {
+        if (view is Button && view.text.toString() == "YÜZEN PENCEREYİ BAŞLAT") return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findStartButton(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun awaitState(expected: String, timeoutMs: Long = 10_000L): Boolean {
