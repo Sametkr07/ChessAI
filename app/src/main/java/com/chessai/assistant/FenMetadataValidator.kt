@@ -49,8 +49,8 @@ object FenMetadataValidator {
                 return Validation(false, "Geçerken alma karesi hamle sırasıyla uyumsuz")
             }
             val file = enPassant[0] - 'a'
-            val pawnRank = if (activeColor == "w") 4 else 3
-            val originRank = if (activeColor == "w") 6 else 1
+            val pawnRank = if (activeColor == "w") 3 else 4
+            val originRank = if (activeColor == "w") 1 else 6
             val expectedPawn = if (activeColor == "w") 'p' else 'P'
             if (pieceAt(placement, pawnRank, file) != expectedPawn ||
                 pieceAt(placement, originRank, file) != null) {
