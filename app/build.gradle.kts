@@ -1,3 +1,5 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -30,7 +32,7 @@ val downloadChessPieceModel by tasks.registering {
     doLast {
         if (!modelFile.exists() || modelFile.length() < 1_000_000L) {
             modelFile.parentFile.mkdirs()
-            val url = java.net.URL("https://huggingface.co/tuliovianna/chess-diagram-to-fen/resolve/main/modelo_cnn.onnx")
+            val url = URL("https://huggingface.co/tuliovianna/chess-diagram-to-fen/resolve/main/modelo_cnn.onnx")
             url.openStream().use { input -> modelFile.outputStream().use { output -> input.copyTo(output) } }
             check(modelFile.length() > 1_000_000L) { "Chess model download failed or file is incomplete" }
         }
