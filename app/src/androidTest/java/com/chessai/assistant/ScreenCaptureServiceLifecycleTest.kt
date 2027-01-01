@@ -7,6 +7,9 @@ import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -28,6 +31,70 @@ class ScreenCaptureServiceLifecycleTest {
     @After
     fun cleanUp() {
         context.stopService(Intent(context, ScreenCaptureService::class.java))
+        try {
+            UiDevice.getInstance(instrumentation).setOrientationNatural()
+        } catch (_: Exception) {
+            // The emulator may already be shutting down after a failed test.
+        }
+    }
+
+    @Test
+    fun grantedProjectionStreamsFramesAcrossRotationAndBackgrounding() {
+        val device = UiDevice.getInstance(instrumentation)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val captureButton = device.wait(
+                Until.findObject(By.text("CANLI TARAMAYI BAŞLAT")),
+                10_000L
+            ) ?: throw AssertionError("Live capture button was not visible")
+            captureButton.click()
+
+            // Android 14+ may offer app-only or full-screen sharing. Select full screen
+            // when the system presents the option, then confirm the system-owned dialog.
+            device.wait(Until.findObject(By.textContains("Entire screen")), 3_000L)?.click()
+            val consent = device.wait(Until.findObject(By.textContains("Start now")), 15_000L)
+                ?: device.wait(Until.findObject(By.textContains("Start")), 5_000L)
+                ?: throw AssertionError("Android MediaProjection consent confirmation was not found")
+            consent.click()
+
+            assertTrue(
+                "A real MediaProjection grant should start the capture service",
+                awaitState(ScreenCaptureService.STATE_RUNNING, 20_000L)
+            )
+            assertTrue(
+                "ImageReader should deliver frames after consent",
+                awaitPositiveCaptureFps(20_000L)
+            )
+
+            val initialWidth = preferences.getInt(ScreenCaptureService.KEY_CAPTURE_WIDTH, 0)
+            val initialHeight = preferences.getInt(ScreenCaptureService.KEY_CAPTURE_HEIGHT, 0)
+            assertTrue("Initial screen-capture dimensions must be persisted",
+                initialWidth > 0 && initialHeight > 0)
+
+            device.setOrientationLeft()
+            SystemClock.sleep(2_000L)
+            assertTrue(
+                "Capture service must survive device rotation",
+                preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null) ==
+                    ScreenCaptureService.STATE_RUNNING
+            )
+
+            device.pressHome()
+            SystemClock.sleep(2_000L)
+            assertTrue(
+                "Foreground capture must survive moving MainActivity to the background",
+                preferences.getString(ScreenCaptureService.KEY_CAPTURE_STATE, null) ==
+                    ScreenCaptureService.STATE_RUNNING
+            )
+
+            context.stopService(Intent(context, ScreenCaptureService::class.java))
+            assertTrue(
+                "Screen capture should stop and release its resources",
+                awaitState(ScreenCaptureService.STATE_STOPPED, 15_000L)
+            )
+            scenario.onActivity { activity ->
+                assertFalse("Capture lifecycle must not finish MainActivity", activity.isFinishing)
+            }
+        }
     }
 
     @Test
@@ -84,6 +151,16 @@ class ScreenCaptureServiceLifecycleTest {
                 assertFalse("Stopping an inactive service must not finish MainActivity", activity.isFinishing)
             }
         }
+    }
+
+    private fun awaitPositiveCaptureFps(timeoutMs: Long): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            val fps = preferences.getFloat(ScreenCaptureService.KEY_CAPTURE_FPS, 0f)
+            if (fps > 0f) return true
+            SystemClock.sleep(250L)
+        }
+        return preferences.getFloat(ScreenCaptureService.KEY_CAPTURE_FPS, 0f) > 0f
     }
 
     private fun awaitState(expected: String, timeoutMs: Long = 10_000L): Boolean {
