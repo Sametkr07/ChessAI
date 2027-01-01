@@ -130,6 +130,12 @@ class ScreenCaptureService : Service() {
                                 .putFloat("confidence", result.meanConfidence)
                                 .putLong("updated_at", now)
                                 .apply()
+                            if (!stable) {
+                                getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                                    .remove("best_move")
+                                    .putString("move_status", "Tahta doğrulanıyor… eski hamle gösterilmiyor.")
+                                    .apply()
+                            }
                             sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
                             if (stable) {
                                 normalizedPlacement?.let { requestPositionAnalysis(it) }
@@ -214,11 +220,15 @@ class ScreenCaptureService : Service() {
                 val move = engine.analyze(fen, 12)
                 val currentPlacement = prefs.getString("placement", null)
                 val currentIsStable = prefs.getBoolean("stable", false)
-                val resultStillMatchesBoard = currentIsStable && currentPlacement == placement
-                if (resultStillMatchesBoard && move != null) {
+                val currentMetadata = getSharedPreferences("chess_settings", MODE_PRIVATE)
+                    .getString("fen_metadata", "").orEmpty()
+                val currentFen = currentPlacement?.takeIf { currentIsStable }
+                    ?.let { FenBuilder.build(it, currentMetadata) }
+                val resultStillMatchesPosition = currentFen == fen
+                if (resultStillMatchesPosition && move != null) {
                     prefs.edit().putString("best_move", move)
                         .putString("move_status", "Stockfish önerisi • derinlik 12").apply()
-                } else if (resultStillMatchesBoard) {
+                } else if (resultStillMatchesPosition) {
                     lastAnalyzedFen = null
                     prefs.edit().remove("best_move")
                         .putString("move_status", "Bu konum için hamle üretilemedi; FEN bilgilerini kontrol et.").apply()
