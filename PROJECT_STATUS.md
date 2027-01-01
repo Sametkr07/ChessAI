@@ -21,12 +21,12 @@ Stage 4: Board-region detection plus offline neural per-square piece classificat
 - [ ] Improve board bounds and orientation detection.
 - [x] Add offline per-square classifier and publish its 8x8 placement, recognized-square count, and confidence to the overlay.
 - [ ] Validate piece type and color against varied real-game boards; the current neural model is experimental.
-- [ ] Validate stable positions across consecutive frames.
-- [ ] Validate FEN legality and orientation before engine analysis.
+- [x] Require two consecutive identical valid placements before marking a board stable.
+- [ ] Validate full FEN legality, board orientation, and side-to-move before engine analysis.
 
 The capture service now writes each classifier result to shared analysis state and broadcasts an update so the floating panel can display it. This fixes the previous disconnect where the notification showed a candidate FEN but the overlay remained on “Tahta ve taşlar bekleniyor”.
 
-The current detector only proposes a possible board rectangle. It does not recognize pieces and does not generate FEN. Candidate confidence is experimental and must be checked on-device.
+The current detector proposes a board rectangle and the offline classifier produces an experimental placement. A placement is now marked stable only after two consecutive identical valid classifications. This is a safety gate, not proof that every piece is classified correctly; board orientation and side-to-move still need reliable handling.
 
 ## Stage 5
 - [ ] Integrate Stockfish after board and FEN validation.
