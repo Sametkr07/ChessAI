@@ -126,10 +126,10 @@ class OverlayService : Service() {
         val validation = prefs.getString("validation", "Kontrol ediliyor") ?: "Kontrol ediliyor"
         val engineStatus = prefs.getString("engine_status", "Stockfish hazırlanıyor…") ?: "Stockfish hazırlanıyor…"
         analysisText?.text = when {
-            placement == null -> "$engineStatus\\nTahta ve taşlar bekleniyor…"
-            valid && stable -> "TAHTA SABİT • $recognized/64 • %.0f%%\\n$placement\\n$engineStatus\\nTam FEN ve hamle sırası bekleniyor".format(confidence * 100f)
-            valid -> "Tahta adayı • ardışık kare bekleniyor • $recognized/64\\n$engineStatus"
-            else -> "Tahta adayı • $recognized/64 • %.0f%%\\n$validation\\n$engineStatus".format(confidence * 100f)
+            placement == null -> "$engineStatus\nTahta ve taşlar bekleniyor…"
+            valid && stable -> "TAHTA SABİT • $recognized/64 • %.0f%%\n$placement\n$engineStatus\nTam FEN ve hamle sırası bekleniyor".format(confidence * 100f)
+            valid -> "Tahta adayı • ardışık kare bekleniyor • $recognized/64\n$engineStatus"
+            else -> "Tahta adayı • $recognized/64 • %.0f%%\n$validation\n$engineStatus".format(confidence * 100f)
         }
     }
 
