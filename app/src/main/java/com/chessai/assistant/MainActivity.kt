@@ -3,6 +3,7 @@ package com.chessai.assistant
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +15,7 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private val captureRequestCode = 4107
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,12 +24,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized) {
-            status.text = if (Settings.canDrawOverlays(this)) {
-                "Yüzen pencere izni verildi. Başlat düğmesine dokun."
-            } else {
-                "Yüzen pencereyi kullanmak için diğer uygulamaların üzerinde gösterme izni gerekiyor."
-            }
+        if (::status.isInitialized && !Settings.canDrawOverlays(this)) {
+            status.text = "Yüzen pencere izni gerekli. Önce izin ver."
         }
     }
 
@@ -35,58 +33,65 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(32, 40, 32, 40)
+            setPadding(28, 32, 28, 32)
             setBackgroundColor(Color.rgb(20, 24, 33))
         }
 
         val logo = TextView(this).apply {
             text = "♟"
-            textSize = 64f
+            textSize = 56f
             setTextColor(Color.rgb(214, 168, 79))
             gravity = Gravity.CENTER
         }
-
         val title = TextView(this).apply {
             text = "CHESS AI ASSISTANT"
-            textSize = 24f
+            textSize = 23f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 8)
+            setPadding(0, 10, 0, 6)
         }
-
         val version = TextView(this).apply {
-            text = "Sürüm 0.2.0"
+            text = "Sürüm 0.3.0"
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
         }
-
         val heading = TextView(this).apply {
-            text = "AŞAMA 2"
-            textSize = 20f
+            text = "AŞAMA 3 — CANLI EKRAN YAKALAMA"
+            textSize = 18f
             setTextColor(Color.rgb(214, 168, 79))
             gravity = Gravity.CENTER
-            setPadding(0, 28, 0, 12)
+            setPadding(0, 24, 0, 12)
         }
-
         status = TextView(this).apply {
-            textSize = 16f
+            text = "Ekran yakalama yalnızca sen izin verdiğinde başlar. Henüz satranç tahtası tanıma veya hamle önerisi yok."
+            textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(12, 8, 12, 20)
+            setPadding(8, 8, 8, 18)
         }
 
-        val startButton = Button(this).apply {
+        val overlayButton = Button(this).apply {
             text = "YÜZEN PENCEREYİ BAŞLAT"
-            setOnClickListener { enableOrStartOverlay() }
+            setOnClickListener { startOverlay() }
         }
-
-        val info = TextView(this).apply {
-            text = "Pencereyi taşımak için CHESS AI yazısına basılı tut. Kapatmak için ✕ düğmesine dokun."
-            textSize = 14f
+        val captureButton = Button(this).apply {
+            text = "CANLI EKRAN YAKALAMAYI BAŞLAT"
+            setOnClickListener { requestScreenCapture() }
+        }
+        val stopButton = Button(this).apply {
+            text = "EKRAN YAKALAMAYI DURDUR"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
+                status.text = "Ekran yakalama durduruldu."
+            }
+        }
+        val note = TextView(this).apply {
+            text = "Başlatınca Android'in ekran paylaşımı onayı gösterilir. Onay verirsen ekran görüntüsü uygulama içinde işlenmek üzere alınır. İstediğin an bildirimi veya Durdur düğmesini kullanabilirsin."
+            textSize = 13f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(8, 24, 8, 0)
+            setPadding(8, 16, 8, 0)
         }
 
         root.addView(logo)
@@ -94,27 +99,48 @@ class MainActivity : Activity() {
         root.addView(version)
         root.addView(heading)
         root.addView(status)
-        root.addView(startButton)
-        root.addView(info)
+        root.addView(overlayButton)
+        root.addView(captureButton)
+        root.addView(stopButton)
+        root.addView(note)
         setContentView(root)
     }
 
-    private fun enableOrStartOverlay() {
+    private fun startOverlay() {
         if (!Settings.canDrawOverlays(this)) {
-            val intent = Intent(
+            startActivity(Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
+            ))
+            return
+        }
+        val intent = Intent(this, OverlayService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+        else startService(intent)
+        status.text = "Yüzen pencere çalışıyor."
+    }
+
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+    }
+
+    @Deprecated("Required for MediaProjection consent result on supported Android versions")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != captureRequestCode) return
+
+        if (resultCode != RESULT_OK || data == null) {
+            status.text = "Ekran yakalama izni verilmedi. İstersen daha sonra tekrar deneyebilirsin."
             return
         }
 
-        val serviceIntent = Intent(this, OverlayService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
+        val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
         }
-        status.text = "Yüzen pencere başlatıldı. Ana ekrana dönerek deneyebilirsin."
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
+        status.text = "Ekran yakalama başlatma isteği gönderildi. Üst bildirimde etkin olduğunu kontrol et."
     }
 }
