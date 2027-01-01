@@ -170,6 +170,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         const val ACTION_STOP = "com.chessai.assistant.STOP_CAPTURE"
+        const val ACTION_ANALYSIS_UPDATED = "com.chessai.assistant.ANALYSIS_UPDATED"
         private const val CHANNEL_ID = "chess_capture"
         private const val NOTIFICATION_ID = 1002
     }
