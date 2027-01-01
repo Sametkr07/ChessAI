@@ -206,6 +206,7 @@ class ScreenCaptureService : Service() {
         captureWidth = metrics.widthPixels.coerceAtLeast(1)
         captureHeight = metrics.heightPixels.coerceAtLeast(1)
         captureDensityDpi = metrics.densityDpi.coerceAtLeast(1)
+        persistCaptureDimensions()
 
         val worker = HandlerThread("ChessFrameProcessor")
         worker.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, error ->
@@ -380,6 +381,7 @@ class ScreenCaptureService : Service() {
                 captureWidth = width
                 captureHeight = height
                 captureDensityDpi = densityDpi
+                persistCaptureDimensions()
 
                 previousReader?.setOnImageAvailableListener(null, null)
                 previousReader?.close()
@@ -397,6 +399,14 @@ class ScreenCaptureService : Service() {
                 failCapture(error)
             }
         }
+    }
+
+    private fun persistCaptureDimensions() {
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putInt(KEY_CAPTURE_WIDTH, captureWidth)
+            .putInt(KEY_CAPTURE_HEIGHT, captureHeight)
+            .putInt(KEY_CAPTURE_DENSITY_DPI, captureDensityDpi)
+            .apply()
     }
 
     private fun readProcessMemoryMb(): Float {
@@ -841,6 +851,9 @@ class ScreenCaptureService : Service() {
         const val KEY_CAPTURE_ERROR = "capture_error"
         const val KEY_CAPTURE_STACKTRACE = "capture_error_stacktrace"
         const val KEY_CAPTURE_DIAGNOSTICS = "capture_diagnostics"
+        const val KEY_CAPTURE_WIDTH = "capture_width"
+        const val KEY_CAPTURE_HEIGHT = "capture_height"
+        const val KEY_CAPTURE_DENSITY_DPI = "capture_density_dpi"
         const val KEY_CAPTURE_FPS = "capture_fps"
         const val KEY_PROCESSING_FPS = "processing_fps"
         const val KEY_PROCESS_CPU_PERCENT = "process_cpu_percent"
