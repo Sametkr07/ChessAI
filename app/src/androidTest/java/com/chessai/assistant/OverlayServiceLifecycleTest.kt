@@ -112,6 +112,11 @@ class OverlayServiceLifecycleTest {
                 reason.contains("SecurityException") || reason.contains("izin", ignoreCase = true))
             assertFalse("Failed startup must not leave a window attached",
                 preferences.getBoolean(OverlayService.KEY_OVERLAY_ATTACHED, false))
+            val stackTrace = preferences.getString(OverlayService.KEY_OVERLAY_STACKTRACE, null)
+                ?: throw AssertionError("Full exception stack trace should be persisted")
+            assertTrue("Stack trace should contain the original failure", stackTrace.contains("SecurityException"))
+            assertTrue("Runtime diagnostics should record the Android SDK",
+                preferences.getString(OverlayService.KEY_OVERLAY_DIAGNOSTICS, null)?.contains("sdk=") == true)
 
             scenario.onActivity { activity ->
                 assertFalse("Permission denial must not finish MainActivity", activity.isFinishing)
