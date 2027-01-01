@@ -131,8 +131,8 @@ class OverlayService : Service() {
         val bestMove = prefs.getString("best_move", null)
         val moveStatus = prefs.getString("move_status", "FEN oyun bilgileri bekleniyor.") ?: "FEN oyun bilgileri bekleniyor."
         val moveLine = if (bestMove != null && bestMove.length >= 4) {
-            "ÖNERİLEN HAMLE: \${bestMove.substring(0, 2)} → \${bestMove.substring(2, 4)}" +
-                if (bestMove.length > 4) " = \${bestMove.last().uppercaseChar()}" else ""
+            "ÖNERİLEN HAMLE: ${bestMove.substring(0, 2)} → ${bestMove.substring(2, 4)}" +
+                if (bestMove.length > 4) " = ${bestMove.last().uppercaseChar()}" else ""
         } else moveStatus
         val gridLine = if (gridDetected) {
             "TAHTA IZGARASI BULUNDU • %.0f%% • %s".format(gridConfidence * 100f, gridMethod)
