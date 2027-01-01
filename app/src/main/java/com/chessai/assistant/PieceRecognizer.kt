@@ -18,7 +18,7 @@ class PieceRecognizer(context: Context) : AutoCloseable {
         session = env.createSession(model)
     }
 
-    data class Result(val placement: String, val recognized: Int, val meanConfidence: Float)
+    data class Result(val placement: String, val recognized: Int, val meanConfidence: Float, val uncertainSquares: List<String>)
 
     fun recognize(image: Image, board: ChessboardDetector.BoardRect): Result? {
         val plane = image.planes.firstOrNull() ?: return null
@@ -63,6 +63,7 @@ class PieceRecognizer(context: Context) : AutoCloseable {
                 val rows = Array(8) { CharArray(8) { ' ' } }
                 var recognized = 0
                 var confidenceSum = 0f
+                val uncertainSquares = mutableListOf<String>()
                 for (i in 0 until 64) {
                     val scores = predictions[i]
                     if (scores.size != 13) return null
@@ -70,6 +71,11 @@ class PieceRecognizer(context: Context) : AutoCloseable {
                     for (j in 1 until 13) if (scores[j] > scores[best]) best = j
                     val confidence = scores[best]
                     val piece = if (confidence >= 0.72f) labels[best] else '?'
+                    if (piece == '?') {
+                        val fileName = ('a'.code + (i % 8)).toChar()
+                        val rankName = 8 - (i / 8)
+                        uncertainSquares += "$fileName$rankName (${"%.2f".format(java.util.Locale.US, confidence)})"
+                    }
                     rows[i / 8][i % 8] = piece
                     if (piece != '?') {
                         recognized++
@@ -89,7 +95,7 @@ class PieceRecognizer(context: Context) : AutoCloseable {
                     if (empty > 0) out.append(empty)
                     out.toString()
                 }
-                return Result(fen, recognized, if (recognized > 0) confidenceSum / recognized else 0f)
+                return Result(fen, recognized, if (recognized > 0) confidenceSum / recognized else 0f, uncertainSquares)
             } finally { output.close() }
         } finally { tensor.close() }
     }
