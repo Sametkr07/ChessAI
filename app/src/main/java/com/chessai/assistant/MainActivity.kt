@@ -49,7 +49,7 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 6)
         }
         val version = TextView(this).apply {
-            text = "Sürüm 0.7.3"; textSize = 14f
+            text = "Sürüm 0.7.4"; textSize = 14f
             setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
         }
         val heading = TextView(this).apply {
@@ -58,7 +58,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, 24, 0, 12)
         }
         status = TextView(this).apply {
-            text = "Canlı karelerde 8×8 tahta aranır ve çevrimdışı yapay zekâ modeliyle 64 karedeki taşlar sınıflandırılır. Eksik veya şüpheli taş tanıması geçerli konum sayılmaz. Yalnızca 8 sıra ve iki şah doğrulanırsa konum onaylanır. Hamle önerisi henüz eklenmedi."
+            text = "Canlı karelerde 8×8 tahta aranır ve çevrimdışı yapay zekâ modeliyle 64 karedeki taşlar sınıflandırılır. Eksik veya şüpheli taş tanıması geçerli konum sayılmaz. İki ardışık taramada aynı geçerli tahta görülmeden konum sabit kabul edilmez. Hamle önerisi henüz eklenmedi."
             textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(8, 8, 8, 18)
         }
