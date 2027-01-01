@@ -58,6 +58,9 @@ class OverlayService : Service() {
 
         // Repeated start requests are intentionally idempotent.
         if (foregroundStarted && overlayView != null) {
+            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+                .putBoolean(KEY_OVERLAY_ATTACHED, true)
+                .apply()
             refreshAnalysis()
             publishState(STATE_RUNNING)
             return START_NOT_STICKY
