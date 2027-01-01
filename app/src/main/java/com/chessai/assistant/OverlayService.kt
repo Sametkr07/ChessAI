@@ -123,19 +123,33 @@ class OverlayService : Service() {
         val confidence = prefs.getFloat("confidence", 0f)
         val valid = prefs.getBoolean("valid", false)
         val stable = prefs.getBoolean("stable", false)
+        val gridDetected = prefs.getBoolean("grid_detected", false)
+        val gridConfidence = prefs.getFloat("grid_confidence", 0f)
+        val gridMethod = prefs.getString("grid_method", "—") ?: "—"
         val validation = prefs.getString("validation", "Kontrol ediliyor") ?: "Kontrol ediliyor"
         val engineStatus = prefs.getString("engine_status", "Stockfish hazırlanıyor…") ?: "Stockfish hazırlanıyor…"
         val bestMove = prefs.getString("best_move", null)
         val moveStatus = prefs.getString("move_status", "FEN oyun bilgileri bekleniyor.") ?: "FEN oyun bilgileri bekleniyor."
         val moveLine = if (bestMove != null && bestMove.length >= 4) {
-            "ÖNERİLEN HAMLE: ${bestMove.substring(0, 2)} → ${bestMove.substring(2, 4)}" +
-                if (bestMove.length > 4) " = ${bestMove.last().uppercaseChar()}" else ""
+            "ÖNERİLEN HAMLE: \${bestMove.substring(0, 2)} → \${bestMove.substring(2, 4)}" +
+                if (bestMove.length > 4) " = \${bestMove.last().uppercaseChar()}" else ""
         } else moveStatus
+        val gridLine = if (gridDetected) {
+            "TAHTA IZGARASI BULUNDU • %.0f%% • %s".format(gridConfidence * 100f, gridMethod)
+        } else {
+            "Tahta sınırları aranıyor…"
+        }
         analysisText?.text = when {
-            placement == null -> "$engineStatus\nTahta ve taşlar bekleniyor…\n$moveLine"
-            valid && stable -> "TAHTA SABİT • $recognized/64 • %.0f%%\n$placement\n$engineStatus\n$moveLine".format(confidence * 100f)
-            valid -> "Tahta adayı • ardışık kare bekleniyor • $recognized/64\n$engineStatus\n$moveLine"
-            else -> "Tahta adayı • $recognized/64 • %.0f%%\n$validation\n$engineStatus\n$moveLine".format(confidence * 100f)
+            placement == null && gridDetected ->
+                "\$gridLine\nTaş sınıflandırması başlıyor/doğrulanıyor…\n\$engineStatus\n\$moveLine"
+            placement == null ->
+                "\$gridLine\n\$engineStatus\nTahta bulunamadı; taş taraması başlatılmadı.\n\$moveLine"
+            valid && stable ->
+                "\$gridLine\nTAŞ KONUMU SABİT • \$recognized/64 • %.0f%%\n\$placement\n\$engineStatus\n\$moveLine".format(confidence * 100f)
+            valid ->
+                "\$gridLine\nTaş konumu adayı • ardışık kare bekleniyor • \$recognized/64\n\$engineStatus\n\$moveLine"
+            else ->
+                "\$gridLine\nTaş tanıma • \$recognized/64 • %.0f%%\n\$validation\n\$engineStatus\n\$moveLine".format(confidence * 100f)
         }
     }
 
