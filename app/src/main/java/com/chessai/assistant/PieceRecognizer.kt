@@ -1,107 +1,122 @@
 package com.chessai.assistant
 
 import android.content.Context
-import android.media.Image
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.nio.FloatBuffer
-import kotlin.math.max
+import java.util.Locale
 
-/** Offline 13-class square classifier. It does not guess whose turn it is. */
+/** Offline ChessTal 13-class square classifier. It does not infer game history. */
 class PieceRecognizer(context: Context) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession
+    private val inputName: String
 
     init {
         val model = context.assets.open("modelo_cnn.onnx").use { it.readBytes() }
         session = env.createSession(model)
+        inputName = session.inputNames.firstOrNull() ?: error("ONNX model has no input")
+        require(session.outputNames.isNotEmpty()) { "ONNX model has no output" }
     }
 
-    data class Result(val placement: String, val recognized: Int, val meanConfidence: Float, val uncertainSquares: List<String>)
+    data class Result(
+        val placement: String,
+        val recognized: Int,
+        val meanConfidence: Float,
+        val minimumConfidence: Float,
+        val uncertainSquares: List<String>
+    )
 
-    fun recognize(image: Image, board: ChessboardDetector.BoardRect): Result? {
-        val plane = image.planes.firstOrNull() ?: return null
-        val buffer = plane.buffer
-        val stride = plane.rowStride
-        val pixel = plane.pixelStride
-        if (pixel < 4) return null
-        val cellW = (board.right - board.left) / 8
-        val cellH = (board.bottom - board.top) / 8
-        if (cellW < 8 || cellH < 8) return null
-
-        val input = FloatArray(64 * 64 * 64)
-        var tileIndex = 0
-        for (rankRow in 0 until 8) {
-            for (file in 0 until 8) {
-                val x0 = board.left + file * cellW
-                val y0 = board.top + rankRow * cellH
-                // Classify the inner square area: board borders and adjacent
-                // squares otherwise contaminate the grayscale tile on mobile UI themes.
-                val marginX = max(2, cellW / 10)
-                val marginY = max(2, cellH / 10)
-                for (oy in 0 until 64) {
-                    val sy = (y0 + marginY + (oy * (cellH - 2 * marginY) / 64)).coerceIn(0, image.height - 1)
-                    for (ox in 0 until 64) {
-                        val sx = (x0 + marginX + (ox * (cellW - 2 * marginX) / 64)).coerceIn(0, image.width - 1)
-                        val p = sy * stride + sx * pixel
-                        val r = buffer.get(p).toInt() and 255
-                        val g = buffer.get(p + 1).toInt() and 255
-                        val b = buffer.get(p + 2).toInt() and 255
-                        input[tileIndex++] = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                    }
-                }
-            }
-        }
-
-        val tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(64, 64, 64, 1))
+    /**
+     * Crops using the detector's 9x9 fractional grid, not a separately rounded
+     * rectangle. Every complete square is passed through the model's published
+     * AREA/Lanczos preprocessing contract in one [64,64,64,1] inference batch.
+     */
+    fun recognize(frame: ScreenFrame, board: ChessboardDetector.BoardGrid): Result? {
+        val input = ChessSquarePreprocessor.buildBatch(frame, board)
+        val tensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(input),
+            longArrayOf(64, 64, 64, 1)
+        )
         try {
-            val output = session.run(mapOf("input" to tensor))
+            val output = session.run(mapOf(inputName to tensor))
             try {
                 @Suppress("UNCHECKED_CAST")
-                val predictions = output[0].value as Array<FloatArray>
-                if (predictions.size != 64) return null
-                val labels = charArrayOf('b','k','n','p','q','r',' ','B','K','N','P','Q','R')
+                val predictions = output[0].value as? Array<FloatArray> ?: return null
+                if (predictions.size != 64 || predictions.any { it.size != CLASS_TO_FEN.size }) return null
+
                 val rows = Array(8) { CharArray(8) { ' ' } }
+                val uncertainSquares = mutableListOf<String>()
                 var recognized = 0
                 var confidenceSum = 0f
-                val uncertainSquares = mutableListOf<String>()
+                var minimumConfidence = 1f
+
                 for (i in 0 until 64) {
                     val scores = predictions[i]
-                    if (scores.size != 13) return null
-                    var best = 0
-                    for (j in 1 until 13) if (scores[j] > scores[best]) best = j
-                    val confidence = scores[best]
-                    val piece = if (confidence >= 0.72f) labels[best] else '?'
-                    if (piece == '?') {
-                        val fileName = ('a'.code + (i % 8)).toChar()
-                        val rankName = 8 - (i / 8)
-                        uncertainSquares += "$fileName$rankName (${"%.2f".format(java.util.Locale.US, confidence)})"
+                    var bestIndex = 0
+                    for (j in 1 until scores.size) {
+                        if (scores[j] > scores[bestIndex]) bestIndex = j
                     }
-                    rows[i / 8][i % 8] = piece
-                    if (piece != '?') {
+                    val confidence = scores[bestIndex]
+                    minimumConfidence = minOf(minimumConfidence, confidence)
+                    val piece = if (confidence >= CONFIDENCE_THRESHOLD) CLASS_TO_FEN[bestIndex] else '?'
+                    if (piece == '?') {
+                        val file = ('a'.code + (i % 8)).toChar()
+                        val rank = 8 - (i / 8)
+                        uncertainSquares += "$file$rank (${"%.2f".format(Locale.US, confidence)})"
+                    } else {
                         recognized++
                         confidenceSum += confidence
                     }
+                    rows[i / 8][i % 8] = piece
                 }
-                val fen = rows.joinToString("/") { row ->
-                    val out = StringBuilder()
+
+                val placement = rows.joinToString("/") { row ->
+                    val encoded = StringBuilder()
                     var empty = 0
                     for (piece in row) {
-                        if (piece == ' ') empty++
-                        else {
-                            if (empty > 0) { out.append(empty); empty = 0 }
-                            out.append(piece)
+                        if (piece == ' ') {
+                            empty++
+                        } else {
+                            if (empty > 0) {
+                                encoded.append(empty)
+                                empty = 0
+                            }
+                            encoded.append(piece)
                         }
                     }
-                    if (empty > 0) out.append(empty)
-                    out.toString()
+                    if (empty > 0) encoded.append(empty)
+                    encoded.toString()
                 }
-                return Result(fen, recognized, if (recognized > 0) confidenceSum / recognized else 0f, uncertainSquares)
-            } finally { output.close() }
-        } finally { tensor.close() }
+
+                return Result(
+                    placement = placement,
+                    recognized = recognized,
+                    meanConfidence = if (recognized > 0) confidenceSum / recognized else 0f,
+                    minimumConfidence = minimumConfidence,
+                    uncertainSquares = uncertainSquares
+                )
+            } finally {
+                output.close()
+            }
+        } finally {
+            tensor.close()
+        }
     }
 
-    override fun close() { session.close() }
-}
+    override fun close() {
+        session.close()
+    }
 
+    companion object {
+        private const val CONFIDENCE_THRESHOLD = 0.72f
+
+        /** Output class order from ChessTal classes_cnn.json, mapped to FEN symbols. */
+        internal val CLASS_TO_FEN = charArrayOf(
+            'b', 'k', 'n', 'p', 'q', 'r', ' ',
+            'B', 'K', 'N', 'P', 'Q', 'R'
+        )
+    }
+}
