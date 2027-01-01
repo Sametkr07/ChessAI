@@ -31,8 +31,10 @@ class ScreenCaptureService : Service() {
     @Volatile private var boardStatus = "Satranç tahtası aranıyor…"
     private var lastDetectionAt = 0L
     private var pieceRecognizer: PieceRecognizer? = null
+    private var stockfishEngine: StockfishEngine? = null
     private var lastPlacement: String? = null
     private var stablePlacementFrames = 0
+    @Volatile private var engineStatus = "Stockfish hazırlanıyor…"
 
     private val statsUpdater = object : Runnable {
         override fun run() {
@@ -158,6 +160,20 @@ class ScreenCaptureService : Service() {
             return
         }
         captureStartedAt = System.currentTimeMillis()
+        Thread({
+            val engine = StockfishEngine(applicationContext)
+            val status = engine.startAndCheck()
+            val testMove = if (status == "Stockfish 19 hazır") {
+                engine.analyze("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 8)
+            } else null
+            engineStatus = if (testMove != null) "Stockfish 19 hazır • test: $testMove" else status
+            getSharedPreferences("chess_analysis", MODE_PRIVATE).edit()
+                .putString("engine_status", engineStatus)
+                .putBoolean("engine_ready", testMove != null)
+                .apply()
+            sendBroadcast(Intent(ACTION_ANALYSIS_UPDATED).setPackage(packageName))
+            if (testMove == null) engine.close() else stockfishEngine = engine
+        }, "StockfishStartup").start()
         handler.postDelayed(statsUpdater, 5000L)
         updateNotification("Canlı ekran akışı etkin • satranç tahtası aranıyor")
     }
@@ -194,6 +210,8 @@ class ScreenCaptureService : Service() {
         projection?.stop()
         projection = null
         try { pieceRecognizer?.close() } catch (_: Exception) { }
+        try { stockfishEngine?.close() } catch (_: Exception) { }
+        stockfishEngine = null
         pieceRecognizer = null
         super.onDestroy()
     }
