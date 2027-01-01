@@ -137,7 +137,6 @@ class OverlayService : Service() {
             valid -> "Tahta adayı • ardışık kare bekleniyor • $recognized/64\\n$engineStatus\\n$moveLine"
             else -> "Tahta adayı • $recognized/64 • %.0f%%\\n$validation\\n$engineStatus\\n$moveLine".format(confidence * 100f)
         }
-        }
     }
 
     private fun createNotificationChannel() {
