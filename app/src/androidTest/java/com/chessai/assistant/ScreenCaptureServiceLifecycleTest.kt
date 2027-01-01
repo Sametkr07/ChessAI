@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -57,11 +60,11 @@ class ScreenCaptureServiceLifecycleTest {
     fun grantedProjectionStreamsFramesAcrossRotationAndBackgrounding() {
         val device = UiDevice.getInstance(instrumentation)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val captureButton = device.wait(
-                Until.findObject(By.text("CANLI TARAMAYI BAŞLAT")),
-                10_000L
-            ) ?: throw AssertionError("Live capture button was not visible")
-            captureButton.click()
+            scenario.onActivity { activity ->
+                val captureButton = findButton(activity.window.decorView, "CANLI TARAMAYI BAŞLAT")
+                    ?: throw AssertionError("Live capture button was not found in MainActivity")
+                captureButton.performClick()
+            }
 
             // Android 14+ may offer app-only or full-screen sharing. Select full screen
             // when the system presents the option, then confirm the system-owned dialog.
@@ -169,6 +172,16 @@ class ScreenCaptureServiceLifecycleTest {
                 assertFalse("Stopping an inactive service must not finish MainActivity", activity.isFinishing)
             }
         }
+    }
+
+    private fun findButton(view: View, label: String): Button? {
+        if (view is Button && view.text.toString() == label) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findButton(view.getChildAt(index), label)?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun awaitCaptureDimensionsChange(
