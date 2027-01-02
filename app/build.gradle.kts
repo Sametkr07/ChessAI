@@ -196,8 +196,10 @@ val downloadStockfishAndroid by tasks.registering {
 }
 tasks.named("preBuild").configure { dependsOn(downloadStockfishAndroid) }
 val buildStockfishX86_64Test by tasks.registering {
-    val testAssets = layout.projectDirectory.dir("src/androidTest/assets").asFile
-    val testBinary = testAssets.resolve("stockfish-x86_64")
+    // Android executes native binaries from nativeLibraryDir; app cache/data is noexec.
+    // This test-only binary is packaged into debug APKs and never enters release APKs.
+    val testNativeDir = layout.projectDirectory.dir("src/debug/jniLibs/x86_64").asFile
+    val testBinary = testNativeDir.resolve("libstockfish.so")
     val extractDir = layout.buildDirectory.dir("stockfish-source").get().asFile
     val ndkVersion = "28.2.13676358"
     val sdkRoot = File(
@@ -244,7 +246,7 @@ val buildStockfishX86_64Test by tasks.registering {
         check(binary.isFile && binary.length() > 50_000_000L) {
             "The 16 KB-aligned Stockfish x86_64 test executable was not produced"
         }
-        testAssets.mkdirs()
+        testNativeDir.mkdirs()
         binary.copyTo(testBinary, overwrite = true)
         testBinary.setExecutable(true, false)
     }
