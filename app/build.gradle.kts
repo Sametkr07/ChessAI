@@ -243,4 +243,4 @@ val buildStockfishX86_64Test by tasks.registering {
     }
 }
 
-tasks.named("preDebugBuild").configure { dependsOn(buildStockfishX86_64Test) }
+tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(buildStockfishX86_64Test) }
