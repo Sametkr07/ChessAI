@@ -64,6 +64,7 @@ class ChessboardDetectorTest {
         val diagnostic = "Detected bounds: left=${grid.left}, top=${grid.top}, right=${grid.right}, " +
             "bottom=${grid.bottom}, method=${grid.method}, confidence=${grid.confidence}; " +
             "xLines=${grid.xLines.joinToString()}, yLines=${grid.yLines.joinToString()}"
+        println("CHESSBOARD_SCENE_DIAGNOSTIC: $diagnostic")
         assertEquals(diagnostic, 200.0, grid.left, 5.0)
         assertEquals(diagnostic, 70.0, grid.top, 5.0)
         assertEquals(diagnostic, 760.0, grid.right, 5.0)
