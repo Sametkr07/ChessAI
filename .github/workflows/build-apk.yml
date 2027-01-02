@@ -47,7 +47,7 @@ jobs:
       - name: Install Android platform and build tools
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
 
       - name: Install Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
@@ -92,7 +92,9 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: gradle --no-daemon connectedDebugAndroidTest
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest
+            python3 scripts/check_elf_page_alignment.py app/build/outputs/apk/debug/app-debug.apk
 
       - name: Prepare persistent Android signing key
         env:
@@ -114,6 +116,9 @@ jobs:
       - name: Build signed release APK
         run: gradle --no-daemon assembleRelease
 
+      - name: Audit packaged native libraries for 16 KB ELF alignment
+        run: python3 scripts/check_elf_page_alignment.py app/build/outputs/apk/release/app-release.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -123,7 +128,7 @@ jobs:
 
   android17:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Download project
         uses: actions/checkout@v6
@@ -153,7 +158,7 @@ jobs:
       - name: Install Android platform and build tools
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
 
       - name: Install Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
@@ -185,7 +190,9 @@ jobs:
           exit 1
 
       - name: Run overlay lifecycle tests on Android 17 QPR2 emulator (16 KB pages)
-        timeout-minutes: 35
+        timeout-minutes: 80
+        env:
+          BUILD_STOCKFISH_X86_64_TEST: "true"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 37.2

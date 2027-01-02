@@ -5,3 +5,9 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+
+# Build-generated model and native engine artifacts
+app/src/main/assets/modelo_cnn.onnx
+app/src/main/assets/licenses/Stockfish-Copying.txt
+app/src/main/jniLibs/
+app/src/debug/jniLibs/x86_64/libstockfish.so
