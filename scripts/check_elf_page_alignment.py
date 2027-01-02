@@ -83,17 +83,20 @@ def main() -> int:
                 failures.append(f"{name}: no PT_LOAD segments")
                 continue
 
+            file_failures: list[str] = []
             for index, (p_offset, p_vaddr, p_align) in enumerate(loads):
                 if p_align < REQUIRED_ALIGNMENT:
-                    failures.append(
+                    file_failures.append(
                         f"{name} PT_LOAD[{index}]: p_align={hex(p_align)}, expected >= 0x4000"
                     )
                 if p_offset % REQUIRED_ALIGNMENT != p_vaddr % REQUIRED_ALIGNMENT:
-                    failures.append(
+                    file_failures.append(
                         f"{name} PT_LOAD[{index}]: p_offset/p_vaddr are not congruent modulo 16 KB"
                     )
 
-            if not any(name in failure for failure in failures):
+            if file_failures:
+                failures.extend(file_failures)
+            else:
                 kind = "shared library" if elf_type == ET_DYN else "executable"
                 print(f"PASS 16 KB ELF alignment ({kind}): {name}")
 
