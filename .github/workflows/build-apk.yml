@@ -92,7 +92,9 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: gradle --no-daemon connectedDebugAndroidTest
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest
+            python3 scripts/check_elf_page_alignment.py app/build/outputs/apk/debug/app-debug.apk
 
       - name: Prepare persistent Android signing key
         env:
