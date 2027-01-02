@@ -44,9 +44,10 @@ class StockfishEngineInstrumentedTest {
             assertEquals("Stockfish 19 hazır", engine.startAndCheck())
             val bestMove = engine.analyze(START_POSITION_FEN, depth = 8)
             assertNotNull("Stockfish must return a best move for the initial position", bestMove)
+            val move = requireNotNull(bestMove)
             assertTrue(
-                "Stockfish must return one of the 20 legal opening moves, got: $bestMove",
-                bestMove in LEGAL_INITIAL_MOVES
+                "Stockfish must return one of the 20 legal opening moves, got: $move",
+                move in LEGAL_INITIAL_MOVES
             )
         } finally {
             engine.close()
