@@ -14,6 +14,7 @@ android {
         targetSdk = 35
         versionCode = 14
         versionName = "0.8.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -48,6 +49,10 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 }
 
@@ -65,6 +70,14 @@ val downloadChessPieceModel by tasks.registering {
 }
 
 tasks.named("preBuild").configure { dependsOn(downloadChessPieceModel) }
+
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
 
 
 val downloadStockfishAndroid by tasks.registering {
