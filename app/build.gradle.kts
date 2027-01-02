@@ -113,16 +113,20 @@ val downloadStockfishAndroid by tasks.registering {
     val archive = layout.buildDirectory.file("downloads/stockfish-sf_19-source.tar.gz").get().asFile
     val extractDir = layout.buildDirectory.dir("stockfish-source").get().asFile
     val ndkVersion = "28.2.13676358"
+    val buildSpec = "sf_19-arm64-universal-ndk-$ndkVersion-16kb"
+    val markerFile = layout.buildDirectory.file("stockfish-build-metadata/arm64.txt").get().asFile
     val sdkRoot = File(
         System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
             ?: error("ANDROID_SDK_ROOT or ANDROID_HOME is required")
     )
     val toolchainBin = sdkRoot.resolve("ndk/$ndkVersion/toolchains/llvm/prebuilt/linux-x86_64/bin")
 
-    inputs.property("stockfishBuildSpec", "sf_19-arm64-universal-ndk-$ndkVersion-16kb")
+    inputs.property("stockfishBuildSpec", buildSpec)
     outputs.file(engineFile)
     doLast {
-        if (!engineFile.exists() || engineFile.length() < 50_000_000L) {
+        if (!engineFile.exists() || engineFile.length() < 50_000_000L ||
+            !markerFile.exists() || markerFile.readText() != buildSpec
+        ) {
             check(toolchainBin.isDirectory) {
                 "Android NDK $ndkVersion was not found at $toolchainBin"
             }
@@ -171,6 +175,8 @@ val downloadStockfishAndroid by tasks.registering {
             nativeDir.mkdirs()
             binary.copyTo(engineFile, overwrite = true)
             engineFile.setExecutable(true, false)
+            markerFile.parentFile.mkdirs()
+            markerFile.writeText(buildSpec)
 
             val license = extractDir.walkTopDown().firstOrNull {
                 it.isFile && it.name == "Copying.txt"
