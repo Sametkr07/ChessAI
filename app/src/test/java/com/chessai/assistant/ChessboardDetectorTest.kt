@@ -61,10 +61,13 @@ class ChessboardDetectorTest {
         val grid = ChessboardDetector.detect(frame)
         assertNotNull("An off-center chessboard must be found inside a landscape screenshot", grid)
         requireNotNull(grid)
-        assertEquals(220.0, grid.left, 5.0)
-        assertEquals(70.0, grid.top, 5.0)
-        assertEquals(780.0, grid.right, 5.0)
-        assertEquals(630.0, grid.bottom, 5.0)
+        val diagnostic = "Detected bounds: left=${grid.left}, top=${grid.top}, right=${grid.right}, " +
+            "bottom=${grid.bottom}, method=${grid.method}, confidence=${grid.confidence}; " +
+            "xLines=${grid.xLines.joinToString()}, yLines=${grid.yLines.joinToString()}"
+        assertEquals(diagnostic, 220.0, grid.left, 5.0)
+        assertEquals(diagnostic, 70.0, grid.top, 5.0)
+        assertEquals(diagnostic, 780.0, grid.right, 5.0)
+        assertEquals(diagnostic, 630.0, grid.bottom, 5.0)
         assertEquals(70.0, (grid.right - grid.left) / 8.0, 0.5)
         assertEquals(70.0, (grid.bottom - grid.top) / 8.0, 0.5)
         org.junit.Assert.assertTrue(
