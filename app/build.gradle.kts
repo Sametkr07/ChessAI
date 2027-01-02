@@ -162,13 +162,15 @@ val downloadStockfishAndroid by tasks.registering {
                     "build",
                     "ARCH=arm64-universal",
                     "COMP=ndk",
+                    "OBJCOPY=llvm-objcopy",
+                    "STRIP=llvm-strip",
                     "EXTRALDFLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
                 )
             }
             project.exec {
                 workingDir(sourceDir)
                 environment("PATH", toolchainBin.absolutePath + File.pathSeparator + currentPath)
-                commandLine("make", "strip", "ARCH=arm64-universal", "COMP=ndk")
+                commandLine("make", "strip", "ARCH=arm64-universal", "COMP=ndk", "STRIP=llvm-strip")
             }
 
             val binary = sourceDir.resolve("stockfish")
@@ -228,13 +230,15 @@ val buildStockfishX86_64Test by tasks.registering {
                 "build",
                 "ARCH=x86-64-universal",
                 "COMP=ndk",
+                "OBJCOPY=llvm-objcopy",
+                "STRIP=llvm-strip",
                 "EXTRALDFLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
             )
         }
         project.exec {
             workingDir(sourceDir)
             environment("PATH", toolchainBin.absolutePath + File.pathSeparator + currentPath)
-            commandLine("make", "strip", "ARCH=x86-64-universal", "COMP=ndk")
+            commandLine("make", "strip", "ARCH=x86-64-universal", "COMP=ndk", "STRIP=llvm-strip")
         }
         val binary = sourceDir.resolve("stockfish")
         check(binary.isFile && binary.length() > 50_000_000L) {
