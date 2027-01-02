@@ -71,6 +71,14 @@ val downloadChessPieceModel by tasks.registering {
 
 tasks.named("preBuild").configure { dependsOn(downloadChessPieceModel) }
 
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
+
 
 val downloadStockfishAndroid by tasks.registering {
     val nativeDir = layout.projectDirectory.dir("src/main/jniLibs/arm64-v8a").asFile
