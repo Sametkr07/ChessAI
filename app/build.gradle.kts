@@ -1,6 +1,11 @@
 import java.net.URL
 import java.security.MessageDigest
 
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
 fun sha256Hex(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
@@ -12,11 +17,6 @@ fun sha256Hex(file: File): String {
         }
     }
     return digest.digest().joinToString("") { "%02x".format(it) }
-}
-
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
