@@ -1,4 +1,18 @@
 import java.net.URL
+import java.security.MessageDigest
+
+fun sha256Hex(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
 
 plugins {
     id("com.android.application")
@@ -63,13 +77,21 @@ dependencies {
 
 val downloadChessPieceModel by tasks.registering {
     val modelFile = layout.projectDirectory.file("src/main/assets/modelo_cnn.onnx").asFile
+    val expectedSha256 = "bf458f258f9d7662cd27fbf5444d4ec19e4d21baa2e13e501535d3c88c6babdd"
+    inputs.property("chessModelSha256", expectedSha256)
     outputs.file(modelFile)
     doLast {
-        if (!modelFile.exists() || modelFile.length() < 1_000_000L) {
+        if (modelFile.exists() && sha256Hex(modelFile) != expectedSha256) {
+            modelFile.delete()
+        }
+        if (!modelFile.exists()) {
             modelFile.parentFile.mkdirs()
             val url = URL("https://huggingface.co/tuliovianna/chess-diagram-to-fen/resolve/main/modelo_cnn.onnx")
             url.openStream().use { input -> modelFile.outputStream().use { output -> input.copyTo(output) } }
-            check(modelFile.length() > 1_000_000L) { "Chess model download failed or file is incomplete" }
+        }
+        check(modelFile.length() > 1_000_000L) { "Chess model download failed or file is incomplete" }
+        check(sha256Hex(modelFile) == expectedSha256) {
+            "ChessTal ONNX model SHA-256 mismatch; refusing to package an unverified model"
         }
     }
 }
