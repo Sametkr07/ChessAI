@@ -67,7 +67,10 @@ class ChessboardDetectorTest {
         assertEquals(630.0, grid.bottom, 5.0)
         assertEquals(70.0, (grid.right - grid.left) / 8.0, 0.5)
         assertEquals(70.0, (grid.bottom - grid.top) / 8.0, 0.5)
-        assertTrue("The located board must have meaningful checker confidence", grid.confidence > 0.60f)
+        org.junit.Assert.assertTrue(
+            "The located board must have meaningful checker confidence",
+            grid.confidence > 0.60f
+        )
     }
 
     @Test
