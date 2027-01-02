@@ -114,6 +114,9 @@ jobs:
       - name: Build signed release APK
         run: gradle --no-daemon assembleRelease
 
+      - name: Audit packaged native libraries for 16 KB ELF alignment
+        run: python3 scripts/check_elf_page_alignment.py app/build/outputs/apk/release/app-release.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
