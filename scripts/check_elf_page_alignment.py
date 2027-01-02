@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail if any packaged Android shared library lacks 16 KB ELF PT_LOAD alignment."""
+"""Fail if packaged Android ELF images are not safe for 16 KB memory pages."""
 
 from __future__ import annotations
 
@@ -10,11 +10,12 @@ import zipfile
 
 
 PT_LOAD = 1
+ET_EXEC = 2
 ET_DYN = 3
 REQUIRED_ALIGNMENT = 16 * 1024
 
 
-def inspect_elf(data: bytes) -> tuple[int, list[int]]:
+def inspect_elf(data: bytes) -> tuple[int, list[tuple[int, int, int]]]:
     if len(data) < 64 or data[:4] != b"\x7fELF":
         raise ValueError("not a valid ELF file")
     elf_class = data[4]
@@ -31,27 +32,30 @@ def inspect_elf(data: bytes) -> tuple[int, list[int]]:
         phoff = struct.unpack_from(endian + "Q", data, 32)[0]
         phentsize = struct.unpack_from(endian + "H", data, 54)[0]
         phnum = struct.unpack_from(endian + "H", data, 56)[0]
-        p_type_offset, p_align_offset, p_align_fmt = 0, 48, "Q"
+        p_type_offset, p_offset_offset, p_vaddr_offset, p_align_offset = 0, 8, 16, 48
+        p_offset_fmt = p_vaddr_fmt = p_align_fmt = "Q"
     elif elf_class == 1:
         phoff = struct.unpack_from(endian + "I", data, 28)[0]
         phentsize = struct.unpack_from(endian + "H", data, 42)[0]
         phnum = struct.unpack_from(endian + "H", data, 44)[0]
-        p_type_offset, p_align_offset, p_align_fmt = 0, 28, "I"
+        p_type_offset, p_offset_offset, p_vaddr_offset, p_align_offset = 0, 4, 8, 28
+        p_offset_fmt = p_vaddr_fmt = p_align_fmt = "I"
     else:
         raise ValueError(f"unsupported ELF class: {elf_class}")
 
     if phentsize == 0 or phoff + phentsize * phnum > len(data):
         raise ValueError("program-header table is outside the ELF file")
 
-    load_alignments: list[int] = []
+    loads: list[tuple[int, int, int]] = []
     for index in range(phnum):
         offset = phoff + index * phentsize
         p_type = struct.unpack_from(endian + "I", data, offset + p_type_offset)[0]
         if p_type == PT_LOAD:
-            load_alignments.append(
-                struct.unpack_from(endian + p_align_fmt, data, offset + p_align_offset)[0]
-            )
-    return elf_type, load_alignments
+            p_offset = struct.unpack_from(endian + p_offset_fmt, data, offset + p_offset_offset)[0]
+            p_vaddr = struct.unpack_from(endian + p_vaddr_fmt, data, offset + p_vaddr_offset)[0]
+            p_align = struct.unpack_from(endian + p_align_fmt, data, offset + p_align_offset)[0]
+            loads.append((p_offset, p_vaddr, p_align))
+    return elf_type, loads
 
 
 def main() -> int:
@@ -66,26 +70,32 @@ def main() -> int:
             if not name.startswith("lib/") or not name.endswith(".so"):
                 continue
             try:
-                elf_type, alignments = inspect_elf(apk.read(name))
+                elf_type, loads = inspect_elf(apk.read(name))
             except (KeyError, ValueError, struct.error) as error:
                 failures.append(f"{name}: {error}")
                 continue
 
-            # Stockfish is an executable named .so for extraction from nativeLibraryDir.
-            # The Android 16 KB shared-library rule applies to ET_DYN objects.
-            if elf_type != ET_DYN:
-                print(f"SKIP non-shared ELF (type={elf_type}): {name}")
+            if elf_type not in (ET_DYN, ET_EXEC):
+                failures.append(f"{name}: unexpected ELF type {elf_type}")
+                continue
+            checked += 1
+            if not loads:
+                failures.append(f"{name}: no PT_LOAD segments")
                 continue
 
-            checked += 1
-            if not alignments:
-                failures.append(f"{name}: no PT_LOAD segments")
-            elif any(alignment < REQUIRED_ALIGNMENT for alignment in alignments):
-                failures.append(
-                    f"{name}: PT_LOAD alignments {', '.join(hex(a) for a in alignments)}"
-                )
-            else:
-                print(f"PASS 16 KB PT_LOAD alignment: {name}")
+            for index, (p_offset, p_vaddr, p_align) in enumerate(loads):
+                if p_align < REQUIRED_ALIGNMENT:
+                    failures.append(
+                        f"{name} PT_LOAD[{index}]: p_align={hex(p_align)}, expected >= 0x4000"
+                    )
+                if p_offset % REQUIRED_ALIGNMENT != p_vaddr % REQUIRED_ALIGNMENT:
+                    failures.append(
+                        f"{name} PT_LOAD[{index}]: p_offset/p_vaddr are not congruent modulo 16 KB"
+                    )
+
+            if not any(name in failure for failure in failures):
+                kind = "shared library" if elf_type == ET_DYN else "executable"
+                print(f"PASS 16 KB ELF alignment ({kind}): {name}")
 
     if failures:
         print("16 KB ELF alignment audit failed:", file=sys.stderr)
@@ -93,9 +103,9 @@ def main() -> int:
             print(f"  - {failure}", file=sys.stderr)
         return 1
     if checked == 0:
-        print("No shared native libraries were found in the APK.", file=sys.stderr)
+        print("No native ELF files were found in the APK.", file=sys.stderr)
         return 1
-    print(f"16 KB ELF alignment audit passed for {checked} shared libraries.")
+    print(f"16 KB ELF alignment audit passed for {checked} native ELF files.")
     return 0
 
 
