@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "com.chessai.assistant"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"
     defaultConfig {
         applicationId = "com.chessai.assistant"
         minSdk = 26
@@ -87,29 +88,70 @@ tasks.withType<Test>().configureEach {
 val downloadStockfishAndroid by tasks.registering {
     val nativeDir = layout.projectDirectory.dir("src/main/jniLibs/arm64-v8a").asFile
     val engineFile = nativeDir.resolve("libstockfish.so")
-    val archive = layout.buildDirectory.file("downloads/stockfish-android-arm64-universal.tar.gz").get().asFile
+    val archive = layout.buildDirectory.file("downloads/stockfish-sf_19-source.tar.gz").get().asFile
+    val extractDir = layout.buildDirectory.dir("stockfish-source").get().asFile
+    val ndkVersion = "28.2.13676358"
+    val sdkRoot = File(
+        System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
+            ?: error("ANDROID_SDK_ROOT or ANDROID_HOME is required")
+    )
+    val toolchainBin = sdkRoot.resolve("ndk/$ndkVersion/toolchains/llvm/prebuilt/linux-x86_64/bin")
+
     outputs.file(engineFile)
     doLast {
-        if (!engineFile.exists() || engineFile.length() < 10_000_000L) {
-            archive.parentFile.mkdirs()
-            archive.delete()
-            URL("https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-android-arm64-universal.tar.gz").openStream().use { input ->
-                archive.outputStream().use { output -> input.copyTo(output) }
+        if (!engineFile.exists() || engineFile.length() < 50_000_000L) {
+            check(toolchainBin.isDirectory) {
+                "Android NDK $ndkVersion was not found at $toolchainBin"
             }
-            check(archive.length() > 50_000_000L) { "Stockfish archive download incomplete" }
-            val extractDir = layout.buildDirectory.dir("stockfish-extract").get().asFile
+            archive.parentFile.mkdirs()
+            if (!archive.exists() || archive.length() < 1_000_000L) {
+                archive.delete()
+                URL("https://github.com/official-stockfish/Stockfish/archive/refs/tags/sf_19.tar.gz")
+                    .openStream().use { input ->
+                        archive.outputStream().use { output -> input.copyTo(output) }
+                    }
+            }
+            check(archive.length() > 1_000_000L) { "Stockfish sf_19 source archive is incomplete" }
+
             project.delete(extractDir)
             extractDir.mkdirs()
             project.exec {
                 commandLine("tar", "-xzf", archive.absolutePath, "-C", extractDir.absolutePath)
             }
-            val binary = extractDir.walkTopDown().firstOrNull {
-                it.isFile && (it.name == "stockfish-android-arm64-universal" || it.name == "stockfish")
-            } ?: error("Stockfish Android executable not found in official archive")
+            val sourceDir = extractDir.walkTopDown().firstOrNull {
+                it.isDirectory && it.name == "src" && it.resolve("Makefile").isFile
+            } ?: error("Stockfish sf_19 source directory was not found")
+
+            val currentPath = System.getenv("PATH") ?: ""
+            project.exec {
+                workingDir(sourceDir)
+                environment("PATH", toolchainBin.absolutePath + File.pathSeparator + currentPath)
+                commandLine(
+                    "make",
+                    "-j2",
+                    "build",
+                    "ARCH=arm64-universal",
+                    "COMP=ndk",
+                    "EXTRALDFLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+                )
+            }
+            project.exec {
+                workingDir(sourceDir)
+                environment("PATH", toolchainBin.absolutePath + File.pathSeparator + currentPath)
+                commandLine("make", "strip", "ARCH=arm64-universal", "COMP=ndk")
+            }
+
+            val binary = sourceDir.resolve("stockfish")
+            check(binary.isFile && binary.length() > 50_000_000L) {
+                "The 16 KB-aligned Stockfish ARM64 executable was not produced"
+            }
             nativeDir.mkdirs()
             binary.copyTo(engineFile, overwrite = true)
             engineFile.setExecutable(true, false)
-            val license = extractDir.walkTopDown().firstOrNull { it.isFile && it.name == "Copying.txt" }
+
+            val license = extractDir.walkTopDown().firstOrNull {
+                it.isFile && it.name == "Copying.txt"
+            }
             if (license != null) {
                 val licenseDir = layout.projectDirectory.dir("src/main/assets/licenses").asFile
                 licenseDir.mkdirs()
