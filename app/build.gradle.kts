@@ -162,3 +162,57 @@ val downloadStockfishAndroid by tasks.registering {
     }
 }
 tasks.named("preBuild").configure { dependsOn(downloadStockfishAndroid) }
+val buildStockfishX86_64Test by tasks.registering {
+    val testAssets = layout.projectDirectory.dir("src/androidTest/assets").asFile
+    val testBinary = testAssets.resolve("stockfish-x86_64")
+    val extractDir = layout.buildDirectory.dir("stockfish-source").get().asFile
+    val ndkVersion = "28.2.13676358"
+    val sdkRoot = File(
+        System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
+            ?: error("ANDROID_SDK_ROOT or ANDROID_HOME is required")
+    )
+    val toolchainBin = sdkRoot.resolve("ndk/$ndkVersion/toolchains/llvm/prebuilt/linux-x86_64/bin")
+
+    onlyIf { System.getenv("BUILD_STOCKFISH_X86_64_TEST") == "true" }
+    inputs.property("stockfishTestBuildSpec", "sf_19-x86-64-universal-ndk-$ndkVersion-16kb")
+    outputs.file(testBinary)
+    dependsOn(downloadStockfishAndroid)
+    doLast {
+        check(toolchainBin.isDirectory) { "Android NDK $ndkVersion was not found at $toolchainBin" }
+        val sourceDir = extractDir.walkTopDown().firstOrNull {
+            it.isDirectory && it.name == "src" && it.resolve("Makefile").isFile
+        } ?: error("Stockfish source directory was not found for x86_64 test build")
+        val currentPath = System.getenv("PATH") ?: ""
+        project.exec {
+            workingDir(sourceDir)
+            environment("PATH", toolchainBin.absolutePath + File.pathSeparator + currentPath)
+            commandLine("make", "clean", "ARCH=arm64-universal", "COMP=ndk")
+        }
+        project.exec {
+            workingDir(sourceDir)
+            environment("PATH", toolchainBin.absolutePath + File.pathSeparator + currentPath)
+            commandLine(
+                "make",
+                "-j2",
+                "build",
+                "ARCH=x86-64-universal",
+                "COMP=ndk",
+                "EXTRALDFLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+            )
+        }
+        project.exec {
+            workingDir(sourceDir)
+            environment("PATH", toolchainBin.absolutePath + File.pathSeparator + currentPath)
+            commandLine("make", "strip", "ARCH=x86-64-universal", "COMP=ndk")
+        }
+        val binary = sourceDir.resolve("stockfish")
+        check(binary.isFile && binary.length() > 50_000_000L) {
+            "The 16 KB-aligned Stockfish x86_64 test executable was not produced"
+        }
+        testAssets.mkdirs()
+        binary.copyTo(testBinary, overwrite = true)
+        testBinary.setExecutable(true, false)
+    }
+}
+
+tasks.named("preDebugBuild").configure { dependsOn(buildStockfishX86_64Test) }
