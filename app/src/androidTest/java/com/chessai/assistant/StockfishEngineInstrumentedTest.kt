@@ -11,35 +11,24 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * The CI Android 17 job supplies a test-only x86_64 Stockfish build. Running it
- * verifies process execution and UCI analysis on a 16 KB page-size Android kernel.
+ * The Android 17 CI job packages a test-only x86_64 Stockfish binary in debug jniLibs.
+ * Android extracts it into nativeLibraryDir, the executable location used by production.
  */
 @RunWith(AndroidJUnit4::class)
 class StockfishEngineInstrumentedTest {
 
     @Test
     fun stockfishStartsAndReturnsLegalInitialPositionMoveOn16KbAndroid() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val testContext = instrumentation.context
-        val targetContext = instrumentation.targetContext
-        val assetName = "stockfish-x86_64"
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val executable = File(targetContext.applicationInfo.nativeLibraryDir, "libstockfish.so")
         assumeTrue(
-            "The dedicated 16 KB Stockfish executable is built only for the Android 17 CI job",
-            testContext.assets.list("")?.contains(assetName) == true
+            "The x86_64 test engine is packaged only for the Android 17 16 KB CI job",
+            executable.exists() && executable.canExecute()
         )
 
-        val executable = File(targetContext.cacheDir, assetName)
-        testContext.assets.open(assetName).use { input ->
-            executable.outputStream().use { output -> input.copyTo(output) }
-        }
-        assertTrue("The extracted Stockfish test executable must be non-empty", executable.length() > 50_000_000L)
-        assertTrue("The extracted Stockfish test executable must be executable", executable.setExecutable(true, false))
+        assertTrue("The extracted Stockfish executable must be non-empty", executable.length() > 50_000_000L)
 
-        val engine = StockfishEngine(
-            context = targetContext,
-            executableOverride = executable,
-            workingDirectoryOverride = targetContext.cacheDir
-        )
+        val engine = StockfishEngine(targetContext)
         try {
             assertEquals("Stockfish 19 hazır", engine.startAndCheck())
             val bestMove = engine.analyze(START_POSITION_FEN, depth = 8)
@@ -51,7 +40,6 @@ class StockfishEngineInstrumentedTest {
             )
         } finally {
             engine.close()
-            executable.delete()
         }
     }
 
