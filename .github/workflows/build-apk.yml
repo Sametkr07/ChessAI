@@ -188,7 +188,9 @@ jobs:
           exit 1
 
       - name: Run overlay lifecycle tests on Android 17 QPR2 emulator (16 KB pages)
-        timeout-minutes: 35
+        timeout-minutes: 45
+        env:
+          BUILD_STOCKFISH_X86_64_TEST: "true"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 37.2
