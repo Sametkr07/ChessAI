@@ -125,11 +125,13 @@ class ChessboardDetectorTest {
                 } else {
                     val row = ((y - boardY) / cell).toInt().coerceIn(0, 7)
                     val col = ((x - boardX) / cell).toInt().coerceIn(0, 7)
-                    if ((row + col) % 2 == 0) 0x343b45 else 0xd6d9d0.toInt()
+                    if ((row + col) % 2 == 0) 0x76934c else 0xe9eed2.toInt()
                 }
             }
         }
 
+        // Use the common green/beige digital board palette; keep UI colours distinct
+        // so the two board-square clusters remain separable from surrounding chrome.
         // Simulate last-move highlights and move hints without covering square corners.
         for ((col, row) in listOf(4 to 6, 4 to 4)) {
             val left = (boardX + col * cell).roundToInt()
