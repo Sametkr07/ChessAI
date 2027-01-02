@@ -123,6 +123,7 @@ val downloadStockfishAndroid by tasks.registering {
 
     inputs.property("stockfishBuildSpec", buildSpec)
     outputs.file(engineFile)
+    outputs.file(markerFile)
     doLast {
         if (!engineFile.exists() || engineFile.length() < 50_000_000L ||
             !markerFile.exists() || markerFile.readText() != buildSpec
