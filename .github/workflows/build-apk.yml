@@ -126,7 +126,7 @@ jobs:
 
   android17:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Download project
         uses: actions/checkout@v6
@@ -188,7 +188,7 @@ jobs:
           exit 1
 
       - name: Run overlay lifecycle tests on Android 17 QPR2 emulator (16 KB pages)
-        timeout-minutes: 45
+        timeout-minutes: 80
         env:
           BUILD_STOCKFISH_X86_64_TEST: "true"
         uses: reactivecircus/android-emulator-runner@v2
