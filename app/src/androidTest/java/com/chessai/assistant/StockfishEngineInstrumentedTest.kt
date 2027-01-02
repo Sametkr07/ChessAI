@@ -1,5 +1,6 @@
 package com.chessai.assistant
 
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -21,10 +22,17 @@ class StockfishEngineInstrumentedTest {
     fun stockfishStartsAndReturnsLegalInitialPositionMoveOn16KbAndroid() {
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
         val executable = File(targetContext.applicationInfo.nativeLibraryDir, "libstockfish.so")
-        assumeTrue(
-            "The x86_64 test engine is packaged only for the Android 17 16 KB CI job",
-            executable.exists() && executable.canExecute()
-        )
+        if (Build.VERSION.SDK_INT >= 37) {
+            assertTrue(
+                "Android 17 CI must package the x86_64 Stockfish test engine in nativeLibraryDir",
+                executable.exists() && executable.canExecute()
+            )
+        } else {
+            assumeTrue(
+                "The x86_64 test engine is packaged only for the Android 17 16 KB CI job",
+                executable.exists() && executable.canExecute()
+            )
+        }
 
         assertTrue("The extracted Stockfish executable must be non-empty", executable.length() > 50_000_000L)
 
