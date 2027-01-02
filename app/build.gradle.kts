@@ -98,7 +98,6 @@ val downloadStockfishAndroid by tasks.registering {
     val toolchainBin = sdkRoot.resolve("ndk/$ndkVersion/toolchains/llvm/prebuilt/linux-x86_64/bin")
 
     inputs.property("stockfishBuildSpec", "sf_19-arm64-universal-ndk-$ndkVersion-16kb")
-    inputs.file(archive)
     outputs.file(engineFile)
     doLast {
         if (!engineFile.exists() || engineFile.length() < 50_000_000L) {
