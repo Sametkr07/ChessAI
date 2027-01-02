@@ -15,6 +15,10 @@ android {
         versionCode = 14
         versionName = "0.8.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // Keep the ARM64 phone target and x86_64 CI emulators; drop unsupported 32-bit ABIs.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -53,7 +57,7 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
 }
 
 val downloadChessPieceModel by tasks.registering {
