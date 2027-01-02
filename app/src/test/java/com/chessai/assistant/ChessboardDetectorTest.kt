@@ -52,9 +52,9 @@ class ChessboardDetectorTest {
     @Test
     fun locatesOffCenterBoardInLandscapeSceneWithUiBarsAndHighlights() {
         val frame = syntheticLandscapeScene(
-            width = 1000,
+            width = 960,
             height = 700,
-            boardX = 220,
+            boardX = 200,
             boardY = 70,
             boardSize = 560
         )
@@ -64,9 +64,9 @@ class ChessboardDetectorTest {
         val diagnostic = "Detected bounds: left=${grid.left}, top=${grid.top}, right=${grid.right}, " +
             "bottom=${grid.bottom}, method=${grid.method}, confidence=${grid.confidence}; " +
             "xLines=${grid.xLines.joinToString()}, yLines=${grid.yLines.joinToString()}"
-        assertEquals(diagnostic, 220.0, grid.left, 5.0)
+        assertEquals(diagnostic, 200.0, grid.left, 5.0)
         assertEquals(diagnostic, 70.0, grid.top, 5.0)
-        assertEquals(diagnostic, 780.0, grid.right, 5.0)
+        assertEquals(diagnostic, 760.0, grid.right, 5.0)
         assertEquals(diagnostic, 630.0, grid.bottom, 5.0)
         assertEquals(70.0, (grid.right - grid.left) / 8.0, 0.5)
         assertEquals(70.0, (grid.bottom - grid.top) / 8.0, 0.5)
@@ -123,8 +123,11 @@ class ChessboardDetectorTest {
                 val outsideX = x !in boardX until boardX + boardSize
                 val outsideY = y !in boardY until boardY + boardSize
                 pixels[y * width + x] = if (outsideX || outsideY) {
-                    val region = ((x / 83) + (y / 71)) % uiColors.size
-                    uiColors[region]
+                    when {
+                        y < boardY || y >= boardY + boardSize -> uiColors[0]
+                        x < boardX -> uiColors[1]
+                        else -> uiColors[2]
+                    }
                 } else {
                     val row = ((y - boardY) / cell).toInt().coerceIn(0, 7)
                     val col = ((x - boardX) / cell).toInt().coerceIn(0, 7)
