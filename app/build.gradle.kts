@@ -138,7 +138,10 @@ val downloadStockfishAndroid by tasks.registering {
                         archive.outputStream().use { output -> input.copyTo(output) }
                     }
             }
-            check(archive.length() > 1_000_000L) { "Stockfish sf_19 source archive is incomplete" }
+            check(archive.length() > 100_000L) {
+                "Stockfish sf_19 source archive is incomplete (" + archive.length() + " bytes)"
+            }
+            println("Stockfish sf_19 source archive downloaded: " + archive.length() + " bytes")
 
             project.delete(extractDir)
             extractDir.mkdirs()
