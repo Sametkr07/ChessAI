@@ -11,8 +11,13 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.MILLISECONDS
 
 /** Stockfish runs as a separate UCI process. Call methods off the main thread. */
-class StockfishEngine(context: Context) : AutoCloseable {
-    private val executable = File(context.applicationInfo.nativeLibraryDir, "libstockfish.so")
+class StockfishEngine(
+    context: Context,
+    executableOverride: File? = null,
+    private val workingDirectoryOverride: File? = null
+) : AutoCloseable {
+    private val executable = executableOverride
+        ?: File(context.applicationInfo.nativeLibraryDir, "libstockfish.so")
     private var process: Process? = null
     private var input: BufferedWriter? = null
     private var output: BufferedReader? = null
@@ -24,7 +29,9 @@ class StockfishEngine(context: Context) : AutoCloseable {
         if (!executable.exists()) return "Stockfish dosyası bulunamadı"
         if (process?.isAlive == true) return "Stockfish 19 hazır"
         return try {
-            val started = ProcessBuilder(executable.absolutePath).redirectErrorStream(true).start()
+            val builder = ProcessBuilder(executable.absolutePath).redirectErrorStream(true)
+            workingDirectoryOverride?.let { builder.directory(it) }
+            val started = builder.start()
             process = started
             input = BufferedWriter(OutputStreamWriter(started.outputStream))
             output = BufferedReader(InputStreamReader(started.inputStream))
